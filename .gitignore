@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Data besar dan lokal
+data/raw/
+data/bronze/
+data/silver/
+data/gold/
+*.duckdb
+*.db
