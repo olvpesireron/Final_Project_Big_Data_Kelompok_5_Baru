@@ -4,6 +4,11 @@ Status: draf untuk Progres 1. Menunggu kontrak Silver resmi dari R1
 (docs/kontrak_silver.md). Kolom bisa berubah lewat pull request yang
 disetujui ketiga developer.
 
+Revisi 1 (cube): aturan aditivitas diperketat dan cara membangun
+`gold_cube_peluang` / `gold_rollup_wilayah` diubah agar tidak ada
+penghitungan ganda. Perubahan ini memengaruhi pembacaan kolom oleh R3, jadi
+perlu disetujui ketiga developer lewat pull request (aturan B.7).
+
 Prinsip:
 1. Tabel Gold hanya menyimpan kolom aditif. Rasio (misalnya pesaing per
    1.000 bangunan) dihitung di aplikasi.
@@ -18,11 +23,30 @@ Prinsip:
 
 ## Aturan aditivitas
 
+Tiga ukuran berasal dari tiga sumber dengan dimensi berbeda:
+
+| Sumber | Dimensi yang dimiliki | Ukuran |
+|---|---|---|
+| Pesaing (snapshot OSM) | jenis_usaha, kabupaten | n_pesaing |
+| Bangunan (snapshot OSM) | kabupaten | n_bangunan, luas_bangunan |
+| Omzet (transaksi per jam) | jenis_usaha, kabupaten, bulan | omzet, n_trx |
+
+Ukuran hanya sah dibaca pada tingkat yang dimensinya dimiliki sumbernya:
+
 | Ukuran | Sah dibaca bila | Alasan |
 |---|---|---|
-| n_pesaing | bulan = NULL | pesaing data statis (snapshot OSM), tidak punya bulan |
-| n_bangunan, luas_bangunan | jenis_usaha = NULL | bangunan tidak punya jenis usaha; bila tidak, terhitung 12 kali |
+| n_pesaing | bulan = NULL | pesaing statis (snapshot OSM), tidak punya bulan |
+| n_bangunan, luas_bangunan | jenis_usaha = NULL **dan** bulan = NULL | bangunan tidak punya jenis usaha maupun bulan |
 | omzet, n_trx | semua tingkat | berasal dari transaksi per jam |
+
+Di luar dimensi sahnya, nilai ukuran **diisi NULL** (bukan 0), supaya aplikasi
+tidak salah membaca 0 sebagai "tidak ada".
+
+Aturan pembuatan (wajib): **jangan menggabungkan (join) sumber-sumber di atas
+sebelum agregasi.** Join sel bangunan dengan pesaing per jenis usaha membuat
+satu sel muncul sekali per jenis usaha, sehingga n_bangunan dan luas_bangunan
+terhitung berkali-kali (uji mini: 150 bangunan terbaca 250). Setiap sumber
+harus masuk ke cube tepat satu kali lewat union (lihat bagian cube).
 
 ## gold_sel_h3
 
@@ -58,24 +82,106 @@ termasuk baris subtotal hasil cube.
 | jenis_usaha | string | satu dari 12 jenis, NULL = semua |
 | kabupaten | string | kabupaten/kota, NULL = semua |
 | bulan | string (YYYY-MM) | bulan, NULL = semua |
-| gid | int | grouping_id(): jenis_usaha=4, kabupaten=2, bulan=1; 7 = total keseluruhan |
-| n_pesaing | long | sah hanya bila bulan NULL |
-| n_bangunan | long | sah hanya bila jenis_usaha NULL |
-| luas_bangunan | double | sah hanya bila jenis_usaha NULL |
+| gid | int | grouping_id(): jenis_usaha=4, kabupaten=2, bulan=1 (lihat tabel gid) |
+| n_pesaing | long | NULL kecuali bulan = NULL |
+| n_bangunan | long | NULL kecuali jenis_usaha = NULL dan bulan = NULL |
+| luas_bangunan | double | NULL kecuali jenis_usaha = NULL dan bulan = NULL |
 | omzet | double | total omzet UMKM mitra (rupiah) |
 | n_trx | long | jumlah transaksi |
 
-Sumber: Silver (tempat usaha, bangunan, omzet per jam per sel dari R1).
+Arti gid (bit = 1 berarti dimensi itu "semua"):
 
-Cek konsistensi:
-- n_pesaing pada baris gid = 7 sama dengan jumlah tempat usaha 12 jenis di Silver.
-- n_bangunan pada baris gid = 7 sama dengan jumlah bangunan di Silver.
-- omzet pada baris gid = 7 sama dengan total omzet di silver/omzet_jam.
+| gid | jenis_usaha | kabupaten | bulan | ukuran statis yang terisi |
+|---|---|---|---|---|
+| 0 | konkret | konkret | konkret | (tidak ada, hanya omzet dan n_trx) |
+| 1 | konkret | konkret | semua | n_pesaing |
+| 2 | konkret | semua | konkret | - |
+| 3 | konkret | semua | semua | n_pesaing |
+| 4 | semua | konkret | konkret | - |
+| 5 | semua | konkret | semua | n_pesaing, n_bangunan, luas_bangunan |
+| 6 | semua | semua | konkret | - |
+| 7 | semua | semua | semua | n_pesaing, n_bangunan, luas_bangunan |
+
+Sumber: Silver (tempat usaha, bangunan, omzet per jam per sel dari R1), lewat
+`gold_sel_h3` dan tabel pesaing per sel.
+
+### Cara membangun (union per sumber, bukan join)
+
+1. Siapkan tiga tabel fakta dengan kolom sama (jenis_usaha, kabupaten, bulan,
+   lalu lima ukuran). Ukuran yang tidak dimiliki sumber diisi 0.
+   - Pesaing: (h3_8, jenis_usaha, n_pesaing), kabupaten dari `gold_sel_h3`,
+     bulan = penanda "(statis)".
+   - Bangunan: dari `gold_sel_h3`, jenis_usaha dan bulan = "(statis)".
+   - Omzet: omzet_jam diagregasi ke (h3_8, jenis_usaha, bulan YYYY-MM),
+     kabupaten dari `gold_sel_h3`.
+2. `unionByName` ketiganya, lalu `cube(jenis_usaha, kabupaten, bulan)`.
+   Setiap baris sumber terhitung tepat sekali.
+3. Buang baris yang dimensinya berisi penanda "(statis)" (itu artefak).
+4. Isi NULL pada ukuran di luar dimensi sahnya memakai bit gid.
+
+```python
+S = "(statis)"
+UKURAN = {"n_pesaing": "long", "n_bangunan": "long", "luas_bangunan": "double",
+          "omzet": "double", "n_trx": "long"}
+
+def lengkapi(df):
+    # tambahkan ukuran yang tidak dimiliki sumber ini sebagai 0, samakan tipe
+    for u, t in UKURAN.items():
+        df = df.withColumn(u, (F.col(u) if u in df.columns else F.lit(0)).cast(t))
+    return df.select("jenis_usaha", "kabupaten", "bulan", *UKURAN)
+
+wil = gold_sel_h3.select("h3_8", "kabupaten")   # satu baris per h3_8 (wajib unik)
+
+f_pes = lengkapi(pesaing_sel.join(wil, "h3_8")
+                 .select("jenis_usaha", "kabupaten", F.lit(S).alias("bulan"), "n_pesaing"))
+f_bgn = lengkapi(gold_sel_h3
+                 .select(F.lit(S).alias("jenis_usaha"), "kabupaten", F.lit(S).alias("bulan"),
+                         "n_bangunan", "luas_bangunan"))
+f_omz = lengkapi(omzet_bulanan.join(wil, "h3_8")   # (h3_8, jenis_usaha, bulan, omzet, n_trx)
+                 .select("jenis_usaha", "kabupaten", "bulan", "omzet", "n_trx"))
+
+cube = (f_pes.unionByName(f_bgn).unionByName(f_omz)
+        .cube("jenis_usaha", "kabupaten", "bulan")
+        .agg(F.grouping_id().alias("gid"),
+             *[F.sum(u).alias(u) for u in UKURAN]))
+
+# buang artefak penanda "(statis)"
+for k in ("jenis_usaha", "kabupaten", "bulan"):
+    cube = cube.where(F.coalesce(F.col(k), F.lit("")) != S)
+
+bulan_semua = (F.col("gid").bitwiseAND(1) == 1)
+jenis_semua = (F.col("gid").bitwiseAND(4) == 4)
+cube = (cube
+        .withColumn("n_pesaing", F.when(bulan_semua, F.col("n_pesaing")))
+        .withColumn("n_bangunan", F.when(bulan_semua & jenis_semua, F.col("n_bangunan")))
+        .withColumn("luas_bangunan", F.when(bulan_semua & jenis_semua, F.col("luas_bangunan"))))
+```
+
+Catatan: pastikan `gold_sel_h3` unik per `h3_8` (uji `assert`), karena
+`wil` dipakai untuk join satu-ke-satu. Tempat usaha jenis "lainnya" tidak
+masuk Gold (sudah difilter di tabel pesaing). Sel yang gagal dicocokkan ke
+wilayah memakai kabupaten "(tidak diketahui)" agar total tetap cocok.
+
+Cek konsistensi (jadikan uji pytest):
+- gid = 7: n_pesaing = jumlah tempat usaha 12 jenis di Silver.
+- gid = 7: n_bangunan = jumlah bangunan di Silver; luas_bangunan = total luas.
+- gid = 7: omzet = total omzet di silver/omzet_jam; n_trx = total transaksi.
+- Jumlah n_pesaing semua jenis konkret pada (kabupaten K, bulan NULL) sama
+  dengan baris (jenis NULL, kabupaten K, bulan NULL).
+- n_pesaing NULL pada setiap baris dengan bulan konkret; n_bangunan NULL pada
+  setiap baris dengan jenis_usaha konkret atau bulan konkret.
+- Tidak ada baris yang dimensinya "(statis)".
+
+Dampak untuk R3: baca n_pesaing dari baris bulan NULL, dan n_bangunan dari
+baris jenis_usaha NULL dan bulan NULL (gid 5 per kabupaten, gid 7 total).
+Rasio (misalnya pesaing per 1.000 bangunan) dihitung di aplikasi, dan nilai
+NULL tidak boleh diperlakukan sebagai 0.
 
 ## gold_rollup_wilayah
 
 Grain: satu baris = satu wilayah pada satu tingkat (provinsi, kabupaten,
-kecamatan) untuk satu jenis usaha atau semua jenis.
+kecamatan) untuk satu jenis usaha atau semua jenis. Tidak ada dimensi bulan
+(total seluruh periode).
 
 | Kolom | Tipe | Keterangan |
 |---|---|---|
@@ -85,16 +191,27 @@ kecamatan) untuk satu jenis usaha atau semua jenis.
 | jenis_usaha | string | NULL = semua jenis |
 | gid | int | grouping_id() atas (provinsi, kabupaten, kecamatan): kecamatan=0, kabupaten=1, provinsi=3, semua=7 |
 | n_pesaing | long | jumlah tempat usaha pesaing |
-| n_bangunan | long | sah hanya bila jenis_usaha NULL |
-| luas_bangunan | double | sah hanya bila jenis_usaha NULL |
+| n_bangunan | long | NULL kecuali jenis_usaha = NULL |
+| luas_bangunan | double | NULL kecuali jenis_usaha = NULL |
 | omzet | double | total omzet UMKM mitra (rupiah) |
 | n_trx | long | jumlah transaksi |
 
-Kolom jenis_usaha ditambahkan agar halaman Pemantauan Wilayah bisa
-menampilkan kepadatan per jenis usaha.
+Cara membangun: dua agregasi lalu `unionByName`.
+- (a) per jenis usaha: `GROUP BY jenis_usaha, ROLLUP(provinsi, kabupaten, kecamatan)`
+  atas tabel (sel, jenis_usaha) yang berisi pesaing dan omzet saja
+  (tanpa kolom bangunan); n_bangunan dan luas_bangunan diisi NULL.
+- (b) semua jenis: `ROLLUP(provinsi, kabupaten, kecamatan)` atas `gold_sel_h3`
+  yang digabung dengan pesaing dan omzet yang sudah dijumlah per `h3_8`
+  (satu baris per sel, jadi bangunan tidak terhitung ganda); jenis_usaha = NULL.
 
-Cek konsistensi: jumlah n_pesaing seluruh kecamatan dalam satu kabupaten
-(per jenis_usaha yang sama) sama dengan baris subtotal kabupaten itu.
+Karena jenis_usaha pada (a) tidak pernah "semua" di dalam agregasi itu,
+nilai gid tetap 0, 1, 3, 7.
+
+Cek konsistensi:
+- Jumlah n_pesaing seluruh kecamatan dalam satu kabupaten (per jenis_usaha
+  yang sama) sama dengan baris subtotal kabupaten itu.
+- Baris gid = 7 dan jenis_usaha NULL: n_bangunan sama dengan gid = 7 pada
+  `gold_cube_peluang`.
 
 ## gold_aturan_produk
 
