@@ -1,0 +1,22 @@
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Data OpenStreetMap
+data/raw/*
+data/landing/*
+data/bronze/*
+data/silver/*
+data/label/*
+
+# Temporary files
+*.log
+*.tmp
+
+# Environment
+.env
+
+# IDE
+.vscode/
