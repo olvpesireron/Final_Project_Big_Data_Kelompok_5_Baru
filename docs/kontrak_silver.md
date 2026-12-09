@@ -1,0 +1,352 @@
+# KONTRAK DATA BRONZE–SILVER
+## Final Project Pengantar Big Data (SDT-3331)
+
+**Proyek:** Aplikasi Rekomendasi UMKM  
+**Role penyusun:** Developer 1 – Data Platform Engineer  
+**Mitra koordinasi:** Developer 2 – Geo & Business Analytics Engineer  
+**Wilayah studi lite:** Kota Bandung, Jawa Barat, Indonesia  
+**Wilayah studi full:** Jawa Barat, Jawa Tengah, DKI Jakarta  
+**Status dokumen:** Draf W1  
+**Tanggal penyusunan:** 9 Desember 2026
+
+---
+
+## 1. Tujuan Dokumen
+
+Dokumen ini menjadi acuan teknis pengolahan data dari lapisan Bronze menuju Silver dalam proyek Aplikasi Rekomendasi UMKM.
+
+Kontrak ini bertujuan untuk:
+1. Menyamakan struktur dan format data yang digunakan oleh Developer 1 dan Developer 2.
+2. Menetapkan aturan transformasi data OpenStreetMap (OSM) dan data sintetis UMKM.
+3. Menetapkan standar klasifikasi 12 jenis usaha.
+4. Menetapkan aturan deduplikasi, pembersihan data, pengindeksan H3, dan pengayaan informasi wilayah.
+5. Menentukan keluaran data kualitas yang dapat digunakan untuk proses analisis selanjutnya.
+
+Kontrak ini menjadi acuan bersama agar data yang dihasilkan pipeline dapat digunakan secara konsisten oleh tahap analitik dan pengembangan aplikasi.
+
+## 2. Arsitektur dan Alur Data
+
+Pengolahan data menggunakan arsitektur berlapis sebagai berikut:
+
+**Raw → Landing → Bronze → Silver → Gold**
+
+| Lapisan | Fungsi | Format utama |
+|---|---|---|
+| Raw | Menyimpan data sumber OSM dan data awal | PBF, GeoJSON |
+| Landing | Menyimpan hasil ekstraksi OSM dan data siap dibaca | GeoJSONSeq |
+| Bronze | Menyimpan data hasil ingest tanpa transformasi bisnis yang kompleks | Parquet |
+| Silver | Menyimpan data yang sudah dibersihkan, diklasifikasikan, dideduplikasi, dan diperkaya | Parquet |
+| Gold | Menyimpan data agregat dan siap digunakan untuk analisis serta aplikasi | DuckDB/Parquet sesuai kebutuhan integrasi |
+
+Seluruh proses transformasi data utama dilakukan menggunakan PySpark. Pengolahan geospasial dapat memanfaatkan GeoPandas dan pustaka H3 sesuai kebutuhan.
+
+Data pada Bronze dipertahankan sebagai lapisan sumber hasil ingest. Proses pembersihan dan standardisasi dilakukan pada Silver agar data sumber tetap dapat ditelusuri.
+
+## 3. Sumber Data
+
+### 3.1 Data OpenStreetMap
+
+Sumber data geospasial berasal dari OpenStreetMap (OSM) dalam format PBF yang diekstraksi menggunakan osmium-tool.
+
+Wilayah pengembangan awal menggunakan Kota Bandung sebagai profil lite.
+
+Data OSM yang digunakan terdiri atas:
+
+| Dataset | File Landing | Deskripsi |
+|---|---|---|
+| Tempat usaha | `usaha.geojsonseq` | Objek OSM yang memiliki informasi tempat usaha atau fasilitas terkait |
+| Bangunan | `bangunan.geojsonseq` | Data geometri bangunan |
+| Jalan | `jalan.geojsonseq` | Data jaringan jalan |
+| Batas administrasi | `batas.geojsonseq` | Data batas wilayah administrasi |
+
+Setiap objek OSM sedapat mungkin mempertahankan informasi identitas objek, geometri, dan tag atau properties aslinya.
+
+Tidak semua objek pada `usaha.geojsonseq` otomatis dianggap sebagai UMKM. Objek harus melalui proses seleksi dan klasifikasi berdasarkan tag OSM yang relevan.
+
+### 3.2 Data Sintetis UMKM
+
+Data sintetis UMKM dibuat menggunakan generator PySpark dan dikaitkan dengan distribusi lokasi bangunan pada wilayah studi.
+
+Dataset awal yang dihasilkan adalah `umkm_mitra`.
+
+Struktur data awal:
+
+| Kolom | Tipe Data | Deskripsi |
+|---|---|---|
+| `id_umkm` | Integer | Identitas unik UMKM sintetis |
+| `nama_umkm` | String | Nama UMKM sintetis |
+| `jenis_usaha` | String | Kategori usaha |
+| `lat` | Double | Latitude lokasi UMKM |
+| `lon` | Double | Longitude lokasi UMKM |
+| `h3_8` | String | Indeks spasial H3 resolusi 8 |
+| `tanggal_buka` | Date | Tanggal mulai usaha |
+| `modal_awal` | Long | Modal awal usaha |
+| `jumlah_bangunan` | Long | Jumlah bangunan pada sel atau area terkait |
+
+Data sintetis digunakan untuk kebutuhan simulasi dan pengujian pipeline. Nilai modal, tanggal pembukaan, nama usaha, dan atribut sintetis lainnya merupakan data simulasi, bukan hasil survei langsung terhadap pelaku UMKM.
+
+### 3.3 Data Transaksi Sintetis
+
+Data transaksi dibuat untuk mensimulasikan aktivitas penjualan UMKM.
+
+Dataset terdiri atas:
+
+**A. `transaksi_pos`**
+
+| Kolom | Tipe Data | Deskripsi |
+|---|---|---|
+| `id_trx` | Long | Identitas unik transaksi |
+| `id_umkm` | Integer | Identitas UMKM yang melakukan transaksi |
+| `waktu_trx` | Timestamp | Waktu transaksi |
+| `total` | Long | Total nilai transaksi |
+| `metode_bayar` | String | Metode pembayaran |
+| `h3_8` | String | Indeks H3 lokasi UMKM |
+| `jenis_usaha` | String | Kategori usaha |
+
+**B. `item_transaksi`**
+
+| Kolom | Tipe Data | Deskripsi |
+|---|---|---|
+| `id_item` | Long | Identitas unik item transaksi |
+| `id_trx` | Long | Referensi transaksi |
+| `id_umkm` | Integer | Referensi UMKM |
+| `produk` | String | Nama produk atau layanan |
+| `qty` | Integer | Kuantitas |
+| `harga_satuan` | Long | Harga per satuan |
+| `subtotal` | Long | Nilai subtotal item |
+
+Relasi utama:
+
+- Satu UMKM dapat memiliki banyak transaksi.
+- Satu transaksi dapat memiliki banyak item transaksi.
+- `id_umkm` menjadi penghubung antara `umkm_mitra` dan `transaksi_pos`.
+- `id_trx` menjadi penghubung antara `transaksi_pos` dan `item_transaksi`.
+
+## 4. Standar Klasifikasi Jenis Usaha
+
+Data usaha OSM dan data sintetis harus menggunakan standar 12 kategori usaha berikut:
+
+| No. | Kategori standar | Contoh tag OSM yang relevan |
+|---|---|---|
+| 1 | Warung makan | `amenity=restaurant`, `amenity=fast_food`, `amenity=food_court` |
+| 2 | Kedai kopi | `amenity=cafe`, `cuisine=coffee_shop` |
+| 3 | Toko kelontong | `shop=convenience`, `shop=general` |
+| 4 | Laundry | `shop=laundry` |
+| 5 | Bengkel motor | `shop=car_repair` atau tag bengkel kendaraan roda dua yang relevan |
+| 6 | Konter pulsa dan aksesori HP | `shop=mobile_phone` |
+| 7 | Fotokopi dan percetakan | `shop=copyshop`, `craft=printing` |
+| 8 | Pangkas rambut | `shop=hairdresser`, `shop=barber` |
+| 9 | Toko roti dan kue | `shop=bakery`, `shop=pastry` |
+| 10 | Katering | `amenity=catering` atau tag katering yang relevan |
+| 11 | Toko bangunan | `shop=doityourself`, `shop=hardware` |
+| 12 | Toko pakaian | `shop=clothes` |
+
+Ketentuan klasifikasi:
+
+1. Klasifikasi dilakukan berdasarkan kombinasi tag OSM yang relevan.
+2. Jika satu objek memiliki beberapa tag, aturan prioritas klasifikasi harus diterapkan secara konsisten.
+3. Objek yang tidak dapat dipetakan ke salah satu dari 12 kategori diberi kategori `lainnya`.
+4. Objek yang tidak relevan sebagai tempat usaha tidak boleh dipaksakan masuk ke salah satu kategori UMKM.
+5. Pemetaan tag dapat diperbarui berdasarkan hasil pemeriksaan data aktual dan kesepakatan Developer 1 serta Developer 2.
+
+**Catatan:** Tabel di atas merupakan pemetaan awal. Tidak semua nilai tag yang dicontohkan otomatis tepat untuk setiap kategori. Pemetaan final perlu diuji terhadap isi aktual OSM dan dikonfirmasi bersama Developer 2.
+
+## 5. Aturan Transformasi Bronze ke Silver
+
+### 5.1 Pembacaan Data
+
+Data GeoJSONSeq dibaca menggunakan PySpark dengan memperhatikan struktur setiap objek GeoJSON.
+
+Atribut minimum yang dipertahankan:
+- Identitas objek OSM.
+- Jenis geometri.
+- Koordinat geometri.
+- Properties atau tag OSM.
+- Informasi sumber data.
+
+Untuk geometri:
+- Point menggunakan koordinat titik yang tersedia.
+- Polygon dan multipolygon menggunakan centroid sebagai representasi titik lokasi untuk kebutuhan pengindeksan spasial.
+- Geometri yang kosong, tidak valid, atau tidak dapat diproses harus dicatat sebagai masalah kualitas data.
+
+### 5.2 Standardisasi Data
+
+Standardisasi dilakukan untuk memastikan konsistensi atribut sebelum analisis.
+
+Aturan yang diterapkan:
+1. Nama usaha dibersihkan dari spasi berlebih.
+2. Nilai kosong ditangani sesuai karakteristik kolom.
+3. Nama kolom menggunakan format `snake_case`.
+4. Koordinat menggunakan tipe numerik.
+5. Geometri harus berada dalam sistem koordinat yang sesuai.
+6. Kategori usaha menggunakan 12 kategori standar atau `lainnya`.
+7. Identitas sumber OSM dipertahankan agar objek dapat ditelusuri kembali.
+
+### 5.3 Deduplikasi Data OSM
+
+Deduplikasi dilakukan untuk menangani kemungkinan satu tempat usaha direpresentasikan sebagai objek titik dan poligon secara bersamaan.
+
+Aturan deduplikasi:
+1. Membandingkan nama usaha yang telah dinormalisasi.
+2. Menghitung jarak antarobjek berdasarkan koordinat representatif.
+3. Objek dengan nama sama dan jarak maksimal 30 meter ditandai sebagai kandidat duplikat.
+4. Kandidat duplikat diperiksa berdasarkan kesamaan tag, jenis usaha, dan identitas objek.
+5. Satu representasi utama dipertahankan, sedangkan objek duplikat ditandai atau dikeluarkan dari hasil Silver.
+6. Keputusan pemilihan representasi utama harus konsisten dan dapat ditelusuri.
+
+Deduplikasi tidak boleh hanya berdasarkan jarak. Dua usaha berbeda dapat berada berdekatan, sehingga kesamaan nama dan atribut usaha juga harus dipertimbangkan.
+
+### 5.4 Pengindeksan Spasial H3
+
+Data lokasi UMKM dan objek usaha yang valid akan diberi indeks H3 pada dua resolusi:
+
+| Resolusi | Kolom | Fungsi |
+|---|---|---|
+| 8 | `h3_8` | Analisis spasial tingkat lokal yang lebih detail |
+| 6 | `h3_6` | Agregasi wilayah yang lebih luas |
+
+Aturan:
+1. Koordinat latitude dan longitude harus valid sebelum konversi.
+2. H3 dihitung dari titik lokasi representatif.
+3. `h3_8` dan `h3_6` disimpan sebagai string.
+4. Indeks H3 digunakan sebagai dasar agregasi dan penghubung data spasial.
+5. Data yang tidak memiliki koordinat valid tidak boleh dipaksakan memperoleh indeks H3.
+
+### 5.5 Pengayaan Wilayah Administrasi
+
+Data Silver diperkaya dengan informasi wilayah administrasi menggunakan batas wilayah dari dataset OSM.
+
+Pengayaan dilakukan menggunakan spatial join dengan GeoPandas atau metode spasial lain yang sesuai.
+
+Atribut wilayah yang direncanakan:
+- `kode_wilayah`, jika tersedia pada sumber.
+- `nama_kelurahan`, jika tersedia.
+- `nama_kecamatan`, jika tersedia.
+- `nama_kota_kabupaten`, jika tersedia.
+- `nama_provinsi`, jika tersedia.
+
+Jika informasi wilayah tidak tersedia atau objek tidak dapat dicocokkan dengan batas administrasi, nilai wilayah dicatat sebagai null dan dimasukkan ke evaluasi kualitas data.
+
+### 5.6 Pembersihan Data Transaksi Sintetis
+
+Data transaksi sintetis harus melalui pemeriksaan kualitas sebelum digunakan dalam analisis.
+
+Aturan pembersihan:
+1. `id_trx` harus unik pada tabel `transaksi_pos`.
+2. `id_item` harus unik pada tabel `item_transaksi`.
+3. `id_umkm` harus memiliki referensi yang valid pada tabel `umkm_mitra`.
+4. Transaksi dengan nilai total negatif ditandai sebagai data kotor.
+5. Transaksi dengan waktu di masa depan terhadap tanggal acuan validasi ditandai sebagai data kotor.
+6. Duplikasi identitas transaksi ditandai untuk pemeriksaan.
+7. Nilai kuantitas dan harga yang tidak valid ditandai.
+8. Hubungan antara total transaksi dan jumlah subtotal item diperiksa konsistensinya.
+
+Data yang melanggar aturan kualitas tidak langsung dihapus dari Bronze. Data tersebut dicatat dan ditangani pada proses Silver sehingga jejak sumber tetap tersedia.
+
+Tanggal acuan untuk validasi waktu harus ditetapkan secara eksplisit pada saat pipeline dijalankan agar hasil validasi dapat direproduksi.
+
+## 6. Struktur Keluaran Silver
+
+Nama dataset dan struktur awal yang direncanakan:
+
+| Dataset | Fungsi | Atribut utama |
+|---|---|---|
+| `silver_usaha` | Data usaha OSM yang telah dibersihkan | `osm_id`, `nama_usaha`, `jenis_usaha`, `lat`, `lon`, `h3_8`, `h3_6`, wilayah |
+| `silver_bangunan` | Data bangunan yang telah distandardisasi | `osm_id`, `geometry`, `lat`, `lon`, atribut sumber |
+| `silver_jalan` | Data jaringan jalan yang telah distandardisasi | `osm_id`, `geometry`, atribut jalan |
+| `silver_batas` | Data batas administrasi yang telah distandardisasi | `osm_id`, `geometry`, atribut wilayah |
+| `silver_umkm_mitra` | Data UMKM sintetis yang telah dibersihkan | atribut UMKM, `h3_8`, `h3_6`, wilayah |
+| `silver_transaksi_pos` | Data transaksi yang telah dibersihkan | atribut transaksi dan referensi UMKM |
+| `silver_item_transaksi` | Data rincian item transaksi yang telah dibersihkan | atribut item dan referensi transaksi |
+
+Nama dan lokasi direktori fisik Parquet ditetapkan dalam implementasi pipeline. Perubahan skema harus dikomunikasikan kepada pengembang yang menggunakan dataset tersebut.
+
+## 7. Standar Data Quality
+
+Kualitas data diperiksa menggunakan aturan validasi yang dapat dijalankan secara berulang.
+
+Pemeriksaan minimum meliputi:
+
+| No. | Aspek | Aturan pemeriksaan |
+|---|---|---|
+| 1 | Kelengkapan | Kolom wajib tidak boleh kosong |
+| 2 | Keunikan | Identitas usaha dan transaksi diperiksa duplikasinya |
+| 3 | Validitas koordinat | Latitude dan longitude harus berada pada rentang yang valid |
+| 4 | Validitas kategori | Jenis usaha harus sesuai kategori standar |
+| 5 | Validitas H3 | Indeks H3 harus dapat dibentuk dari koordinat valid |
+| 6 | Validitas waktu | Waktu transaksi tidak boleh melewati tanggal acuan |
+| 7 | Validitas nilai | Total transaksi dan kuantitas diperiksa |
+| 8 | Integritas referensial | `id_umkm` dan `id_trx` harus memiliki referensi yang valid |
+| 9 | Konsistensi transaksi | Total transaksi diperiksa terhadap subtotal item |
+| 10 | Validitas geometri | Geometri kosong atau tidak valid dicatat |
+
+### 7.1 Dataset gold_data_quality
+
+Hasil pemeriksaan kualitas disimpan dalam dataset `gold_data_quality`.
+
+Kolom yang direncanakan:
+
+| Kolom | Tipe Data | Deskripsi |
+|---|---|---|
+| `id_quality` | String | Identitas catatan kualitas |
+| `nama_tabel` | String | Nama dataset yang diperiksa |
+| `nama_kolom` | String | Kolom yang diperiksa |
+| `aturan` | String | Aturan validasi |
+| `jumlah_diperiksa` | Long | Jumlah baris yang diperiksa |
+| `jumlah_valid` | Long | Jumlah baris yang lolos |
+| `jumlah_tidak_valid` | Long | Jumlah baris yang tidak lolos |
+| `persentase_valid` | Double | Persentase baris valid |
+| `waktu_pemeriksaan` | Timestamp | Waktu proses pemeriksaan |
+
+Dataset ini digunakan untuk memantau kualitas data dan memberikan informasi mengenai masalah yang ditemukan selama pipeline berjalan.
+
+### 7.2 Label Data Kotor
+
+Data kotor yang sengaja diinjeksi pada generator sintetis maupun yang ditemukan selama validasi harus dapat ditelusuri.
+
+Struktur label yang digunakan:
+
+| Kolom | Tipe Data | Deskripsi |
+|---|---|---|
+| `nama_tabel` | String | Nama dataset sumber |
+| `id_baris` | String | Identitas baris bermasalah |
+| `alasan` | String | Penyebab data ditandai kotor |
+| `payload` | String | Representasi data yang bermasalah dalam format JSON |
+
+Label disimpan pada direktori `data/label/` dan dikelola dengan skema yang konsisten agar label UMKM dan transaksi dapat digabungkan tanpa kehilangan informasi sumber.
+
+## 8. Standar Penyimpanan dan Penamaan
+
+1. Data hasil Bronze dan Silver disimpan dalam format Parquet.
+2. Nama kolom menggunakan `snake_case`.
+3. Tipe data harus konsisten dengan kontrak.
+4. Setiap dataset memiliki identitas sumber atau kunci yang dapat digunakan untuk penelusuran.
+5. Pipeline tidak boleh mengubah data sumber Raw dan Landing.
+6. Proses penulisan ulang dataset harus dilakukan secara terkontrol.
+7. Dataset berukuran besar tidak boleh dikumpulkan seluruhnya ke memori driver menggunakan `collect()` atau `toPandas()`.
+8. Lokasi penyimpanan dataset harus mengikuti struktur direktori proyek.
+
+## 9. Pembagian Tanggung Jawab
+
+| Pihak | Tanggung jawab |
+|---|---|
+| Developer 1 – Data Platform Engineer | Ingest OSM, pembuatan Bronze, pembersihan dan standardisasi Silver, pengindeksan H3, pengayaan wilayah, pemeriksaan kualitas, serta pipeline data |
+| Developer 2 – Geo & Business Analytics Engineer | Kebutuhan skema Gold, agregasi peluang per sel dan wilayah, analisis data, model modal dan BEP, serta pemanfaatan data spasial dan transaksi |
+| Developer 3 – Application & Product Developer | Integrasi data Gold ke aplikasi, adapter penyimpanan, antarmuka, dan fitur aplikasi |
+
+Setiap perubahan skema yang memengaruhi pengembang lain harus dikomunikasikan dan disepakati sebelum diterapkan pada pipeline utama.
+
+## 10. Kriteria Penerimaan Data Silver
+
+Dataset Silver dapat dinyatakan memenuhi kontrak apabila:
+
+1. Data dapat dibaca dari hasil ingest Bronze.
+2. Kolom wajib memiliki nama dan tipe data yang konsisten.
+3. Klasifikasi jenis usaha menggunakan 12 kategori standar dan kategori `lainnya`.
+4. Kandidat duplikat OSM ditangani menggunakan aturan nama dan jarak maksimal 30 meter.
+5. Data lokasi valid memiliki indeks H3 resolusi 8 dan 6.
+6. Data dapat diperkaya dengan wilayah administrasi sesuai ketersediaan batas wilayah.
+7. Data transaksi telah melalui aturan pembersihan.
+8. Data yang tidak valid dapat ditelusuri melalui catatan kualitas dan label data kotor.
+9. Dataset hasil transformasi dapat dibaca kembali dari format Parquet.
+10. Proses transformasi dapat dijalankan ulang tanpa mengubah data sumber.

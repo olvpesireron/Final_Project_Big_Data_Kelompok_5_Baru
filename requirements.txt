@@ -1,0 +1,15 @@
+pyspark[sql]>=4.3,<4.4
+duckdb>=2.0
+h3>=4
+geopandas
+shapely
+streamlit
+streamlit-folium
+folium
+pydeck
+plotly
+psycopg[binary]>=3.3
+argon2-cffi>=25.1
+reportlab
+pytest
+pytest-cov
