@@ -1,8 +1,16 @@
 # Kontrak Gold 
 
-Status: draf untuk Progres 1. Menunggu kontrak Silver resmi dari R1
-(docs/kontrak_silver.md). Kolom bisa berubah lewat pull request yang
+Status: Revisi 2 (9 Des 2026), sudah disesuaikan dengan draf kontrak Silver W1
+dari R1 (docs/kontrak_silver.md). Kolom bisa berubah lewat pull request yang
 disetujui ketiga developer.
+
+Revisi 2 (penyesuaian dengan kontrak Silver): menambah bagian "Sumber dari
+Silver" (pemetaan nama kolom Silver ke Gold), mengoreksi sumber
+`gold_aturan_produk` dan `gold_titik_pesaing` agar memakai nama kolom Silver yang
+sebenarnya, menetapkan `gold_data_quality` sesuai kontrak Silver, dan mencatat
+permintaan tambahan ke R1 yang belum ada di kontrak Silver (lihat "Permintaan ke
+R1"). Tidak ada perubahan pada aturan aditivitas dan cara membangun cube, jadi
+pembacaan kolom oleh R3 tidak berubah.
 
 Revisi 1 (cube): aturan aditivitas diperketat dan cara membangun
 `gold_cube_peluang` / `gold_rollup_wilayah` diubah agar tidak ada
@@ -20,6 +28,63 @@ Prinsip:
 4. Nama `jenis_usaha` memakai 12 nama kanonik persis seperti di
    `config.py` (JENIS_USAHA). Jenis "lainnya" hanya ada di Silver dan
    tidak masuk Gold. Nama sel H3 selalu `h3_8` / `h3_6`.
+
+## Sumber dari Silver
+
+Gold hanya membaca dataset Silver (Parquet) lewat Spark, dan hanya tabel Gold
+hasil agregasi yang dibawa ke DuckDB/PostgreSQL dan aplikasi. Pemetaan nama:
+
+| Dataset Silver | Kolom yang dipakai Gold | Dipakai untuk |
+|---|---|---|
+| `silver_usaha` | `osm_id`, `nama_usaha`, `jenis_usaha`, `lat`, `lon`, `h3_8`, `h3_6`, wilayah | pesaing per sel dan jenis, `gold_titik_pesaing` |
+| `silver_bangunan` | `osm_id`, `h3_8`, `luas_m2` (**perlu ditambah R1**) | `n_bangunan`, `luas_bangunan` |
+| `silver_jalan` | `osm_id`, `kelas_jalan`, `panjang_m`, `h3_8` (**perlu ditambah R1**) | `gold_sel_jalan`, `panjang_jalan_m` |
+| `silver_wilayah_sel` (**usulan, R1**) | `h3_8`, `nama_kecamatan`, `nama_kota_kabupaten`, `nama_provinsi` | `provinsi`, `kabupaten`, `kecamatan` per sel |
+| `silver_batas` | `osm_id`, `geometry`, atribut wilayah | `gold_batas_wilayah` |
+| `silver_umkm_mitra` | `id_umkm`, `jenis_usaha`, `h3_8`, `tanggal_buka`, `modal_awal` | estimasi penjualan sel (R2.2 langkah 3) |
+| `silver_transaksi_pos` | `id_trx`, `id_umkm`, `waktu_trx`, `total`, `h3_8`, `jenis_usaha` | omzet bulanan; jenis usaha untuk item |
+| `silver_item_transaksi` | `id_trx`, `produk`, `qty`, `harga_satuan` | FP-Growth, produk awal |
+| `silver_omzet_jam` (**usulan, R1.3**) | `jam` (awal window), `h3_8`, `jenis_usaha`, `n_trx`, `omzet` | omzet bulanan setelah streaming jadi |
+
+Pemetaan nama kolom wilayah:
+
+| Silver | Gold |
+|---|---|
+| `nama_provinsi` | `provinsi` |
+| `nama_kota_kabupaten` | `kabupaten` |
+| `nama_kecamatan` | `kecamatan` |
+
+Aturan penghubung:
+1. **Silver hanya berisi baris bersih.** Total negatif, duplikat `id_trx`, waktu
+   di masa depan, dan duplikat OSM dikeluarkan dari `silver_*` dan dicatat di
+   `data/label/` serta `gold_data_quality`. Gold tidak menyaring ulang baris
+   kotor. *(Perlu dikonfirmasi R1, lihat "Permintaan ke R1".)*
+2. Wilayah yang `null` di Silver diisi teks "(tidak diketahui)" di Gold
+   (prinsip 3), bukan dibuang, supaya total tetap cocok.
+3. Pesaing = baris `silver_usaha` dengan `jenis_usaha` salah satu dari 12 jenis.
+   Jenis "lainnya" tidak masuk Gold.
+4. `jenis_usaha` item transaksi diambil dengan join `silver_item_transaksi` ke
+   `silver_transaksi_pos` lewat `id_trx` (kolom `jenis_usaha` sudah ada di
+   `silver_transaksi_pos`, jadi tidak perlu join ke `silver_umkm_mitra`).
+5. Omzet bulanan = jumlah `total` (atau `omzet` dari `silver_omzet_jam`) per
+   (`h3_8`, `jenis_usaha`, bulan `YYYY-MM`). Bulan berasal dari `waktu_trx` atau
+   `jam`. Sebelum streaming R1.3 selesai (Progres 3), Gold memakai
+   `silver_transaksi_pos`. Setelah itu pindah ke `silver_omzet_jam`. Skema hasil
+   agregasi sama, jadi tabel Gold tidak berubah.
+6. Profil lite hanya satu kota (Kota Bandung), jadi dimensi `kabupaten` di cube
+   hanya punya satu nilai. Uji konsistensi cube dan rollup juga dijalankan pada
+   profil full (tiga provinsi).
+
+### Permintaan ke R1 (belum ada di kontrak Silver)
+
+| No | Permintaan | Alasan |
+|---|---|---|
+| 1 | `silver_bangunan`: tambah `h3_8` dan `luas_m2` | `n_bangunan` dan `luas_bangunan` per sel tidak bisa dihitung tanpa keduanya |
+| 2 | `silver_jalan`: tambah `kelas_jalan` (nilai tag highway), `panjang_m`, dan `h3_8` titik tengah ruas | `gold_sel_jalan` dan `panjang_jalan_m`. Ruas yang melintasi beberapa sel dianggap milik sel titik tengahnya (aproksimasi, dicatat di laporan) |
+| 3 | Sediakan lookup sel ke wilayah `silver_wilayah_sel` (hasil trik sel unik R1.2 langkah 4) | bangunan dan jalan tidak punya kolom wilayah di kontrak Silver, sedangkan `gold_sel_h3` butuh wilayah semua sel |
+| 4 | Tambah `silver_omzet_jam` (jam, `h3_8`, `jenis_usaha`, `n_trx`, `omzet`) di bagian 6 kontrak Silver | output streaming R1.3 belum tercantum |
+| 5 | Konfirmasi duplikat OSM **dikeluarkan** dari `silver_usaha` (bukan hanya ditandai), dan baris kotor transaksi dikeluarkan dari `silver_*` | Gold menghitung pesaing dan omzet apa adanya |
+| 6 | Samakan nama jenis usaha no. 6: kontrak Silver menulis "Konter pulsa dan aksesori HP", sedangkan `config.py`, `biaya_usaha.csv`, dan kontrak Gold memakai "Konter pulsa dan aksesori" | Gold memakai nama persis seperti `config.py` (prinsip 4) |
 
 ## Aturan aditivitas
 
@@ -50,14 +115,16 @@ harus masuk ke cube tepat satu kali lewat union (lihat bagian cube).
 
 ## gold_sel_h3
 
-Grain: satu baris = satu sel H3 resolusi 8. Dipakai peta dan skor.
+Grain: satu baris = satu sel H3 resolusi 8. Dipakai peta dan skor. Himpunan sel
+adalah gabungan sel yang punya bangunan, tempat usaha, atau ruas jalan di
+Silver. `h3_8` wajib unik (uji `assert`).
 
 | Kolom | Tipe | Keterangan |
 |---|---|---|
 | h3_8 | string | ID sel resolusi 8 |
 | h3_6 | string | sel induk resolusi 6 |
-| lat, lon | double | titik tengah sel |
-| provinsi, kabupaten, kecamatan | string | dari pencocokan sel ke poligon (R1) |
+| lat, lon | double | titik tengah sel (`h3.cell_to_latlng`, dihitung dari daftar sel unik) |
+| provinsi, kabupaten, kecamatan | string | dari `silver_wilayah_sel` (pencocokan sel ke poligon oleh R1); "(tidak diketahui)" bila gagal |
 | n_bangunan | long | jumlah bangunan |
 | luas_bangunan | double | total luas bangunan (m2) |
 | panjang_jalan_m | double | total panjang jalan (m) |
@@ -102,8 +169,9 @@ Arti gid (bit = 1 berarti dimensi itu "semua"):
 | 6 | semua | semua | konkret | - |
 | 7 | semua | semua | semua | n_pesaing, n_bangunan, luas_bangunan |
 
-Sumber: Silver (tempat usaha, bangunan, omzet per jam per sel dari R1), lewat
-`gold_sel_h3` dan tabel pesaing per sel.
+Sumber: `silver_usaha` (pesaing), `silver_bangunan` (lewat `gold_sel_h3`), dan
+omzet bulanan (lihat "Sumber dari Silver", aturan 5), dengan wilayah dari
+`gold_sel_h3`.
 
 ### Cara membangun (union per sumber, bukan join)
 
@@ -112,8 +180,9 @@ Sumber: Silver (tempat usaha, bangunan, omzet per jam per sel dari R1), lewat
    - Pesaing: (h3_8, jenis_usaha, n_pesaing), kabupaten dari `gold_sel_h3`,
      bulan = penanda "(statis)".
    - Bangunan: dari `gold_sel_h3`, jenis_usaha dan bulan = "(statis)".
-   - Omzet: omzet_jam diagregasi ke (h3_8, jenis_usaha, bulan YYYY-MM),
-     kabupaten dari `gold_sel_h3`.
+   - Omzet: `silver_transaksi_pos` (atau `silver_omzet_jam` setelah Progres 3)
+     diagregasi ke (h3_8, jenis_usaha, bulan YYYY-MM), kabupaten dari
+     `gold_sel_h3`.
 2. `unionByName` ketiganya, lalu `cube(jenis_usaha, kabupaten, bulan)`.
    Setiap baris sumber terhitung tepat sekali.
 3. Buang baris yang dimensinya berisi penanda "(statis)" (itu artefak).
@@ -165,7 +234,8 @@ wilayah memakai kabupaten "(tidak diketahui)" agar total tetap cocok.
 Cek konsistensi (jadikan uji pytest):
 - gid = 7: n_pesaing = jumlah tempat usaha 12 jenis di Silver.
 - gid = 7: n_bangunan = jumlah bangunan di Silver; luas_bangunan = total luas.
-- gid = 7: omzet = total omzet di silver/omzet_jam; n_trx = total transaksi.
+- gid = 7: omzet = jumlah kolom `total` di `silver_transaksi_pos` (atau jumlah
+  kolom `omzet` di `silver_omzet_jam`); n_trx = jumlah transaksi.
 - Jumlah n_pesaing semua jenis konkret pada (kabupaten K, bulan NULL) sama
   dengan baris (jenis NULL, kabupaten K, bulan NULL).
 - n_pesaing NULL pada setiap baris dengan bulan konkret; n_bangunan NULL pada
@@ -228,9 +298,10 @@ per jenis usaha pada item_transaksi).
 | lift | double | hanya aturan lift > 1 yang disimpan |
 | n_keranjang | long | jumlah keranjang yang dianalisis untuk jenis usaha itu |
 
-Sumber: item_transaksi digabung transaksi_pos dan umkm_mitra untuk
-mendapat jenis_usaha (item_transaksi sendiri tidak punya kolom ini).
-Skema item_transaksi menunggu R1.
+Sumber: `silver_item_transaksi` digabung `silver_transaksi_pos` lewat `id_trx`
+untuk mendapat `jenis_usaha` (`silver_item_transaksi` tidak punya kolom ini).
+Keranjang = `collect_set(produk)` per `id_trx` (skema Silver sudah final di
+kontrak Silver bagian 3.3).
 
 Cek konsistensi: tidak ada aturan lift <= 1; support dan confidence di
 antara 0 dan 1.
@@ -245,8 +316,8 @@ Tabel sendiri karena grain berbeda dari aturan.
 | jenis_usaha | string | jenis usaha |
 | produk | string | nama produk |
 | peringkat | int | urutan berdasarkan frekuensi (1 = paling sering) |
-| frekuensi | long | jumlah keranjang yang memuat produk |
-| harga_rata_rata | double | dari harga_produk.csv (rupiah) |
+| frekuensi | long | jumlah keranjang yang memuat produk (dari `silver_item_transaksi`) |
+| harga_rata_rata | double | dari harga_produk.csv (rupiah), cadangan `avg(harga_satuan)` bila produk belum ada di CSV |
 
 ## gold_rekomendasi
 
@@ -283,6 +354,11 @@ kalkulator R3 bisa mengisi slider dari rekomendasi yang dipilih.
 Filter aplikasi: modal maksimum (modal_awal), minat (kategori_minat),
 wilayah (kabupaten, kecamatan).
 
+Toleransi risiko (input wizard R3) tidak punya kolom sendiri. Aplikasi memakai
+kolom skenario yang sudah ada: rendah = urut/saring dengan
+`balik_modal_pesimis`, sedang = `balik_modal_realistis`, tinggi =
+`balik_modal_optimis`. Usulan ini perlu disetujui R3.
+
 Pemetaan kategori_minat (usulan, perlu disetujui R3):
 - kuliner: Warung makan, Kedai kopi, Toko roti dan kue, Katering
 - jasa: Laundry, Bengkel motor, Fotokopi dan percetakan, Pangkas rambut
@@ -317,19 +393,34 @@ bep() sendiri untuk perhitungan interaktif.
 ## gold_titik_pesaing (menunggu keputusan dosen)
 
 Aplikasi tidak boleh membaca Silver, tetapi peta wajib menampilkan titik
-pesaing. Usulan: tabel Gold berisi osm_id, nama, jenis_usaha, lat, lon,
-h3_8, kecamatan, hanya untuk 12 jenis usaha. Ini bukan agregat, jadi perlu
+pesaing. Usulan: tabel Gold berisi `osm_id`, `nama` (dari `nama_usaha`),
+`jenis_usaha`, `lat`, `lon`, `h3_8`, `kecamatan` (dari `nama_kecamatan`), hanya
+untuk 12 jenis usaha, bersumber dari `silver_usaha`. Ini bukan agregat, jadi perlu
 persetujuan dosen, terutama untuk profil full.
 
 ## gold_batas_wilayah
 
 Grain: satu baris = satu wilayah. Kolom: nama, tingkat (provinsi /
 kabupaten / kecamatan), geojson (string, poligon sudah disederhanakan).
+Sumber: `silver_batas` (poligon disederhanakan dengan shapely `simplify`).
 
 ## gold_data_quality
 
 Dibuat R1 (R1.2). Dicantumkan di sini karena dibaca halaman Pipeline dan
-Kualitas Data di aplikasi. Kolom mengikuti kontrak Silver.
+Kualitas Data di aplikasi. Kolom mengikuti kontrak Silver bagian 7.1 dan
+dimuat apa adanya ke gold.duckdb:
+
+| Kolom | Tipe | Keterangan |
+|---|---|---|
+| id_quality | string | identitas catatan kualitas |
+| nama_tabel | string | dataset yang diperiksa |
+| nama_kolom | string | kolom yang diperiksa |
+| aturan | string | aturan validasi |
+| jumlah_diperiksa | long | jumlah baris diperiksa |
+| jumlah_valid | long | jumlah baris lolos |
+| jumlah_tidak_valid | long | jumlah baris tidak lolos |
+| persentase_valid | double | persentase baris valid |
+| waktu_pemeriksaan | timestamp | waktu pemeriksaan |
 
 ## gold_metadata
 
@@ -355,5 +446,10 @@ Cek konsistensi: loaded_at berubah setiap Gold dimuat ulang.
 - Metode orisinal (R2.3 a/b/c): diajukan ke dosen pada Progres 1.
 - gold_titik_pesaing: boleh atau tidak (dosen).
 - Pemetaan kategori_minat: disetujui R3.
-- Nama kanonik jenis usaha ("Konter pulsa dan aksesori" vs "... HP") dan
-  nama kolom H3 di umkm_mitra (h3 vs h3_8): disepakati dengan R1.
+- Nama kanonik jenis usaha no. 6 ("Konter pulsa dan aksesori" vs "... HP"):
+  Gold mengikuti `config.py`; R1 menyesuaikan kontrak Silver atau `config.py`.
+- Nama kolom H3 di `umkm_mitra`: kontrak Silver memakai `h3_8`, tetapi
+  `sintetis.py` di Bronze masih menulis `h3` dan `tgl_buka` (Silver menulis
+  `tanggal_buka`), dan `id_umkm` bertipe string di kode tetapi Integer di
+  kontrak. R1 menyelaraskan; Gold memakai nama di kontrak Silver.
+- Permintaan ke R1 no. 1 sampai 5 (bagian "Sumber dari Silver").
