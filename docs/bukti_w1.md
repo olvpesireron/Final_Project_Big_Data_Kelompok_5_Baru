@@ -16,7 +16,7 @@
 | No. | Pekerjaan | Bukti di Repository |
 |---|---|---|
 | 1 | Repositori, branch, dan wilayah studi lite/full ditetapkan | Branch `feature/r1-ingest` dan bagian Wilayah Studi pada `README.md` |
-| 2 | osmium-tool terpasang dan ekstrak OSM lite dibuat | `pipeline/osm_ingest.sh` dan dokumentasi hasil ekstraksi |
+| 2 | osmium-tool terpasang dan ekstrak OSM lite dibuat | `pipeline/osm_ingest.sh`, `lite.osm.pbf`, dan dokumentasi hasil ekstraksi |
 | 3 | Ekspor usaha, bangunan, jalan, dan batas ke GeoJSONSeq | Skrip ingest dan dokumentasi hasil ekspor |
 | 4 | Generator `umkm_mitra` berjalan pada wilayah Lite | `pipeline/sintetis.py` dan dokumentasi hasil pengujian |
 | 5 | Draf kontrak Silver tersedia | `docs/kontrak_silver.md` |
@@ -28,6 +28,13 @@
 - Versi osmium: 1.16.0.
 - Hasil ekspor: usaha, bangunan, jalan, dan batas.
 - Total objek pada empat file GeoJSONSeq: 897.418 baris.
+| File hasil | Jumlah baris|
+|---|---|
+| usaha.geojsonseq |	13.588 |
+| bangunan.geojsonseq |	819.805 |
+| jalan.geojsonseq |	63.585 |
+| batas.geojsonseq |	440 |
+| Total |	897.418|
 
 ### B. Generator UMKM
 - Tabel: `umkm_mitra`.
