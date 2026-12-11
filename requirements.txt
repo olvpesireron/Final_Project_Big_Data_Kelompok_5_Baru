@@ -1,0 +1,3 @@
+# Dependensi awal Developer 3 - Progres 1
+streamlit>=1.40,<2
+
