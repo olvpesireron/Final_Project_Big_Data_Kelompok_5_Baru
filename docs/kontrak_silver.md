@@ -423,19 +423,36 @@ Hasil ini berlaku terhadap geometri dan koordinat yang tersimpan pada dataset sa
 
 ### 11.6 Gold Data Quality
 
-Hasil pemeriksaan kualitas dataset usaha:
+Pemeriksaan kualitas data dilakukan terhadap dataset Silver usaha yang telah lolos validasi spasial dan geometri.
 
-| Pemeriksaan | Hasil |
+Hasil pemeriksaan terbaru:
+
+| Status Pemeriksaan | Jumlah |
 |---|---:|
-| PASS | 14 |
+| PASS | 17 |
 | INFO | 1 |
 | FAIL | 0 |
 
-Pemeriksaan meliputi kelengkapan kolom, nilai null, duplikasi ID, validitas koordinat, validitas geometri, ketersediaan indeks H3, dan konsistensi jumlah record.
+Pemeriksaan meliputi:
 
-Terdapat 147 objek tanpa nama yang dicatat sebagai INFO, bukan langsung dianggap sebagai data tidak valid.
+1. Kelengkapan kolom wajib.
+2. Pemeriksaan nilai null.
+3. Duplikasi ID OSM.
+4. Validitas koordinat geografis.
+5. Validitas geometri.
+6. Ketersediaan indeks H3.
+7. Kesesuaian H3 Resolution 8 terhadap koordinat.
+8. Validitas H3 Resolution 6 sebagai parent dari H3 Resolution 8.
+9. Kesesuaian kategori usaha terhadap 12 kategori yang disepakati.
+10. Konsistensi jumlah record.
 
-Pemeriksaan konsistensi kategori dan kesesuaian indeks H3 terhadap koordinat masih perlu ditambahkan.
+Sebanyak 147 objek tanpa nama dicatat sebagai INFO karena ketiadaan nama tidak otomatis menunjukkan bahwa objek tersebut tidak valid.
+
+Hasil validasi menunjukkan tidak ditemukan kategori di luar daftar yang ditetapkan, ketidaksesuaian indeks H3 terhadap koordinat, maupun kesalahan hubungan parent H3.
+
+Dataset hasil pemeriksaan disimpan pada:
+
+`data/gold/gold_data_quality`
 
 ### 11.7 Status Implementasi
 

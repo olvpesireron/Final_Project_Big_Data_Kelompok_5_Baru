@@ -204,11 +204,120 @@ if "geometry_wkt" in columns:
         "Geometri kosong, tidak valid, atau gagal dibaca."
     )
 
+# ==================================================
+# 9.A PEMERIKSAAN KATEGORI UMKM
+# ==================================================
+
+KATEGORI_VALID = [
+    "Warung makan",
+    "Kedai kopi",
+    "Toko kelontong",
+    "Laundry",
+    "Bengkel motor",
+    "Konter pulsa dan aksesori HP",
+    "Fotokopi dan percetakan",
+    "Pangkas rambut",
+    "Toko roti dan kue",
+    "Katering",
+    "Toko bangunan",
+    "Toko pakaian"
+]
+
+if "kategori_umkm" in columns:
+    invalid_category = df.filter(
+        F.col("kategori_umkm").isNull()
+        | (~F.col("kategori_umkm").isin(KATEGORI_VALID))
+    ).count()
+
+    add_check(
+        "kategori_umkm_tidak_valid",
+        invalid_category,
+        "0",
+        "PASS" if invalid_category == 0 else "FAIL",
+        "Kategori harus termasuk dalam 12 kategori UMKM yang disepakati."
+    )
+
+    print("\n===== DISTRIBUSI KATEGORI =====")
+    df.groupBy("kategori_umkm") \
+        .count() \
+        .orderBy(F.desc("count")) \
+        .show(20, truncate=False)
+
 
 # ==================================================
-# 9. PEMERIKSAAN INDEKS H3
+# 9.B PEMERIKSAAN KONSISTENSI H3
 # ==================================================
 
+import h3
+
+from pyspark.sql.types import BooleanType
+
+
+# Validasi H3 res8 terhadap koordinat
+def validasi_h3_res8(lat, lon, cell):
+    if lat is None or lon is None or cell is None:
+        return False
+
+    try:
+        if not h3.is_valid_cell(cell):
+            return False
+
+        if h3.get_resolution(cell) != 8:
+            return False
+
+        expected_cell = h3.latlng_to_cell(
+            float(lat),
+            float(lon),
+            8
+        )
+
+        return cell == expected_cell
+
+    except Exception:
+        return False
+
+
+# Validasi H3 res6 sebagai parent dari H3 res8
+def validasi_h3_res6(cell8, cell6):
+    if cell8 is None or cell6 is None:
+        return False
+
+    try:
+        if not h3.is_valid_cell(cell8):
+            return False
+
+        if not h3.is_valid_cell(cell6):
+            return False
+
+        if h3.get_resolution(cell8) != 8:
+            return False
+
+        if h3.get_resolution(cell6) != 6:
+            return False
+
+        expected_parent = h3.cell_to_parent(
+            cell8,
+            6
+        )
+
+        return cell6 == expected_parent
+
+    except Exception:
+        return False
+
+
+cek_h3_res8_udf = F.udf(
+    validasi_h3_res8,
+    BooleanType()
+)
+
+cek_h3_res6_udf = F.udf(
+    validasi_h3_res6,
+    BooleanType()
+)
+
+
+# Pemeriksaan jumlah sel unik
 for col in ["h3_res8", "h3_res6"]:
     if col not in columns:
         continue
@@ -223,6 +332,42 @@ for col in ["h3_res8", "h3_res6"]:
         f"Jumlah sel H3 unik pada {col}."
     )
 
+# Pemeriksaan kesesuaian res8 dengan koordinat
+if {"lat", "lon", "h3_res8"}.issubset(columns):
+
+    invalid_h3_res8 = df.filter(
+        ~cek_h3_res8_udf(
+            F.col("lat"),
+            F.col("lon"),
+            F.col("h3_res8")
+        )
+    ).count()
+
+    add_check(
+        "h3_res8_tidak_valid_atau_tidak_sesuai_koordinat",
+        invalid_h3_res8,
+        "0",
+        "PASS" if invalid_h3_res8 == 0 else "FAIL",
+        "H3 res8 harus valid dan sesuai hasil perhitungan dari lat dan lon."
+    )
+
+# Pemeriksaan parent res6 dari res8
+if {"h3_res8", "h3_res6"}.issubset(columns):
+
+    invalid_h3_res6 = df.filter(
+        ~cek_h3_res6_udf(
+            F.col("h3_res8"),
+            F.col("h3_res6")
+        )
+    ).count()
+
+    add_check(
+        "h3_res6_tidak_valid_atau_bukan_parent_res8",
+        invalid_h3_res6,
+        "0",
+        "PASS" if invalid_h3_res6 == 0 else "FAIL",
+        "H3 res6 harus valid dan merupakan parent dari H3 res8."
+    )
 
 # ==================================================
 # 10. PEMERIKSAAN NAMA
