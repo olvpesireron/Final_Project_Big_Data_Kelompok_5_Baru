@@ -1,6 +1,30 @@
+# Final_Project_Big_Data_Kelompok_5_Baru
+Final Project mata kuliah Pengantar Big Data — Kelompok 5
+## Wilayah Studi
+
+### Profil Lite
+- Wilayah: Kota Bandung
+- Provinsi: Jawa Barat
+- Negara: Indonesia
+- Tujuan: Pengembangan dan pengujian pipeline data pada lingkungan lokal.
+
+### Profil Full
+- Cakupan: Minimal tiga provinsi di Indonesia. (Jawa Barat, Jakarta, Jawa Tengah)
+- Tujuan: Pengujian pipeline pada cakupan wilayah yang lebih luas dan lingkungan klaster.
+
+### Sumber Data
+- OpenStreetMap (OSM)
+- Data sintetis UMKM
+- Data sintetis transaksi POS
+
+### Format Data
+- Raw: PBF dan GeoJSON
+- Landing: GeoJSONSeq
+- Bronze dan Silver: Parquet
+- Gold: DuckDB dan/atau Parquet sesuai kebutuhan integrasi.
 # TitikRintis
 
-## Rekomendasi Usaha UMKM Berbasis Big Data dan OpenStreetMap
+## Rekomenhttps://github.com/olvpesireron/Final_Project_Big_Data_Kelompok_5_Baru/pull/35/conflict?name=README.md&ancestor_oid=c05f155079346f723c0e9e7eb9421268c0d54d37&base_oid=1f0162e07a41774ca7a576b78582e3ce8b8805d1&head_oid=9d1c3fc80639d24e518ab147f4944211ede3964ddasi Usaha UMKM Berbasis Big Data dan OpenStreetMap
 
 Final Project UAS **Pengantar Big Data (SDT-3331)** - Kelompok 5, Sains Data ITSB.
 

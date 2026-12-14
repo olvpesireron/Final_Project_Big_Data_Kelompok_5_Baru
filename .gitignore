@@ -1,8 +1,30 @@
+
 # Python
 __pycache__/
 *.py[cod]
 .venv/
 
+# Data pipeline (jangan commit data hasil pemrosesan)
+/data/
+
+# Temporary files
+*.log
+*.tmp
+
+# Environment
+.env
+
+# IDE
+.vscode/
+
+# Data pipeline: raw, landing, bronze, silver, gold
+/data/
+
+# Python environment
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
 # Streamlit
 .streamlit/secrets.toml
 
