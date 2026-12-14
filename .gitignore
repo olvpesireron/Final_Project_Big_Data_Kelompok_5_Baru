@@ -4,12 +4,8 @@ __pycache__/
 *.py[cod]
 .venv/
 
-# Data OpenStreetMap
-data/raw/*
-data/landing/*
-data/bronze/*
-data/silver/*
-data/label/*
+# Data pipeline (jangan commit data hasil pemrosesan)
+/data/
 
 # Temporary files
 *.log
@@ -20,3 +16,12 @@ data/label/*
 
 # IDE
 .vscode/
+
+# Data pipeline: raw, landing, bronze, silver, gold
+/data/
+
+# Python environment
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

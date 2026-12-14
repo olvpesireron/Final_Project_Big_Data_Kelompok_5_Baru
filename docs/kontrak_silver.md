@@ -6,8 +6,12 @@
 **Mitra koordinasi:** Developer 2 – Geo & Business Analytics Engineer  
 **Wilayah studi lite:** Kota Bandung, Jawa Barat, Indonesia  
 **Wilayah studi full:** Jawa Barat, Jawa Tengah, DKI Jakarta  
-**Status dokumen:** Draf W1  
-**Tanggal penyusunan:** 9 Desember 2026
+**Status dokumen:** Revisi W2
+**Tanggal penyusunan:** 9 Desember 2026 (Bagian 1 - 10)
+**Tanggal pembaruan:** 14 Desember 2026 (Bagian 11)
+**Riwayat versi:**
+- W1 (9 Desember 2026): Rancangan awal kontrak Bronze–Silver.
+- W2 (14 Desember 2026): Pembaruan berdasarkan implementasi, validasi spasial, deduplikasi, H3, dan Data Quality.
 
 ---
 
@@ -350,3 +354,107 @@ Dataset Silver dapat dinyatakan memenuhi kontrak apabila:
 8. Data yang tidak valid dapat ditelusuri melalui catatan kualitas dan label data kotor.
 9. Dataset hasil transformasi dapat dibaca kembali dari format Parquet.
 10. Proses transformasi dapat dijalankan ulang tanpa mengubah data sumber.
+
+## 11. Implementasi dan Hasil Pengembangan Minggu Kedua
+
+### 11.1 Implementasi Bronze OSM
+
+Proses ingest dan transformasi data OSM telah menghasilkan empat dataset Bronze dalam format Parquet:
+
+| Dataset | Jumlah record |
+|---|---:|
+| `osm_usaha` | 13.588 |
+| `osm_bangunan` | 819.805 |
+| `osm_jalan` | 63.585 |
+| `osm_batas` | 440 |
+
+Total data Bronze OSM yang berhasil diproses adalah 897.418 record.
+
+### 11.2 Klasifikasi dan Deduplikasi Usaha
+
+Dari 13.588 objek Bronze usaha, diperoleh 3.936 kandidat usaha berdasarkan pemetaan tag OSM ke 12 kategori.
+
+Proses audit duplikasi menghasilkan:
+- 888 pasangan kandidat berdasarkan nama, kategori, dan jarak maksimal 30 meter.
+- 809 pasangan teridentifikasi sebagai representasi way-area.
+- 809 pasangan lolos validasi lanjutan berdasarkan identitas, tag penting, dan kesesuaian geometri.
+- 38 pasangan terindikasi sebagai kemungkinan cabang berbeda.
+- 41 pasangan memerlukan pemeriksaan lebih lanjut.
+
+Setelah deduplikasi, diperoleh 3.127 objek usaha.
+
+Pada pasangan way-area yang terverifikasi, representasi area dipertahankan,
+sedangkan representasi way yang berduplikasi dikeluarkan dari dataset Silver.
+Atribut yang diperlukan dari representasi way tetap dapat digunakan untuk
+melengkapi atribut representasi area.
+
+### 11.3 Hasil Silver Usaha
+
+Dataset usaha yang telah diproses disimpan dalam:
+
+`data/silver/silver_osm_usaha_bandung_geometri_lolos`
+
+Jumlah data: 3.127 record.
+
+Setiap objek memiliki atribut identitas OSM, nama, kategori, tag, geometri, koordinat representatif, serta indeks H3 resolusi 8 dan 6.
+
+### 11.4 Pengindeksan dan Agregasi H3
+
+Pengindeksan spasial menghasilkan:
+
+| Indikator | Hasil |
+|---|---:|
+| Total objek usaha | 3.127 |
+| Sel H3 resolusi 8 terisi | 184 |
+| Sel H3 resolusi 6 terisi | 10 |
+| Total agregat res8 | 3.127 |
+| Total agregat res6 | 3.127 |
+
+Agregasi dilakukan berdasarkan indeks H3 dan kategori usaha. Sel yang tidak memiliki objek usaha tidak otomatis muncul pada tabel agregat.
+
+### 11.5 Validasi Spasial
+
+Validasi menggunakan batas administratif Kota Bandung dari BIG menghasilkan:
+- 3.127 objek lolos validasi koordinat.
+- 3.127 geometri lolos pemeriksaan geometri asli.
+- 0 objek masuk audit spasial.
+
+Hasil ini berlaku terhadap geometri dan koordinat yang tersimpan pada dataset saat validasi dilakukan. Pemeriksaan geometri dilakukan terhadap geometri asli yang disimpan dalam kolom `geometry_wkt` menggunakan operasi spasial `covers`. Dengan demikian, geometri yang seluruhnya berada di dalam atau menyentuh batas wilayah tetap dinyatakan lolos.
+
+### 11.6 Gold Data Quality
+
+Hasil pemeriksaan kualitas dataset usaha:
+
+| Pemeriksaan | Hasil |
+|---|---:|
+| PASS | 14 |
+| INFO | 1 |
+| FAIL | 0 |
+
+Pemeriksaan meliputi kelengkapan kolom, nilai null, duplikasi ID, validitas koordinat, validitas geometri, ketersediaan indeks H3, dan konsistensi jumlah record.
+
+Terdapat 147 objek tanpa nama yang dicatat sebagai INFO, bukan langsung dianggap sebagai data tidak valid.
+
+Pemeriksaan konsistensi kategori dan kesesuaian indeks H3 terhadap koordinat masih perlu ditambahkan.
+
+### 11.7 Status Implementasi
+
+| Komponen | Status |
+|---|---|
+| Ingest dan Bronze OSM | Selesai |
+| Generator UMKM sintetis | Selesai |
+| Klasifikasi 12 kategori | Selesai |
+| Audit dan deduplikasi usaha | Selesai |
+| Silver usaha OSM | Selesai |
+| Indeks H3 res8 dan res6 | Selesai |
+| Agregasi usaha H3 | Selesai |
+| Validasi spasial | Selesai |
+| Gold Data Quality dasar | Selesai |
+| Validasi kategori dan konsistensi H3 | Perlu penyempurnaan |
+| Silver bangunan dan jalan berbasis H3 | Perlu pengembangan |
+| Silver wilayah H3 | Perlu pengembangan |
+| Integrasi transaksi Silver | Perlu konfirmasi |
+
+### 11.8 Catatan Pengembangan Berikutnya
+
+Pengembangan berikutnya diarahkan pada penyempurnaan validasi kualitas data, pengayaan wilayah administratif, pengolahan bangunan dan jalan, serta penyelarasan struktur Silver dengan kebutuhan agregasi dan analisis Developer 2.
