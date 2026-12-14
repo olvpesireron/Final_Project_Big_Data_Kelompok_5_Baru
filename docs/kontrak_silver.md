@@ -249,6 +249,164 @@ Data yang melanggar aturan kualitas tidak langsung dihapus dari Bronze. Data ter
 
 Tanggal acuan untuk validasi waktu harus ditetapkan secara eksplisit pada saat pipeline dijalankan agar hasil validasi dapat direproduksi.
 
+### 5.7 Pengayaan Wilayah Administrasi Berbasis H3
+
+Pengayaan wilayah administratif dilakukan menggunakan data batas administrasi BIG Kota Bandung.
+
+Sumber:
+- File: `data/raw/batas_admin_desa_kelurahan_big.geojson`
+- Kecamatan: 30
+- Kelurahan: 151
+- Nama kelurahan: `WADMKD`
+- Nama kecamatan: `WADMKC`
+- Nama kota/kabupaten: `WADMKK`
+- Kode kelurahan: `KDEPUM`
+- Kode kecamatan: `KDCPUM`
+
+Pengolahan geometri menggunakan GeoPandas, Shapely, dan sistem koordinat proyeksi EPSG:32748 untuk perhitungan luas dalam meter persegi.
+
+#### A. Pemetaan H3 resolusi 8
+
+Dataset:
+`data/silver/silver_wilayah_h3`
+
+Jumlah data: 184 sel H3 res8.
+
+Metode:
+1. Membentuk poligon setiap sel H3 res8.
+2. Melakukan transformasi geometri ke EPSG:32748.
+3. Menghitung luas irisan poligon H3 dengan poligon kelurahan BIG.
+4. Memilih kelurahan dengan luas irisan terbesar.
+5. Menyimpan identitas kecamatan dan kelurahan terpilih.
+6. Menghitung persentase luas irisan terhadap luas seluruh sel H3.
+
+Struktur keluaran:
+- `h3_res8`
+- `h3_res6`
+- `kode_kecamatan`
+- `nama_kecamatan`
+- `kode_kelurahan`
+- `nama_kelurahan`
+- `lat`
+- `lon`
+- `luas_irisan_m2`
+- `persentase_irisan_sel`
+
+Hasil validasi:
+- 184 record.
+- 184 H3 res8 unik.
+- 10 H3 res6 unik.
+- 30 kecamatan terwakili.
+- 116 kelurahan terwakili.
+- Tidak ditemukan nilai null pada kolom wajib.
+- Tidak ditemukan duplikasi H3 res8.
+
+Distribusi kualitas irisan:
+- Tinggi (>=75%): 38 sel.
+- Sedang (50-<75%): 86 sel.
+- Rendah (25-<50%): 56 sel.
+- Sangat rendah (<25%): 4 sel.
+
+Sel dengan persentase irisan rendah tetap dipertahankan karena dapat berada pada perbatasan administrasi. Persentase irisan digunakan sebagai indikator kualitas atribusi, bukan sebagai kriteria penghapusan data.
+
+#### B. Pemetaan H3 resolusi 6
+
+Dataset:
+`data/silver/silver_wilayah_h3_res6`
+
+Jumlah data: 10 sel H3 res6.
+
+Pemetaan dilakukan langsung menggunakan poligon H3 res6 terhadap batas administrasi BIG, bukan dengan mewariskan nama wilayah dari sel H3 res8.
+
+Metode:
+1. Membentuk poligon H3 res6.
+2. Menghitung irisan sel dengan gabungan poligon Kota Bandung.
+3. Menghitung total luas irisan setiap kecamatan berdasarkan seluruh kelurahan yang beririsan.
+4. Memilih kecamatan dengan total luas irisan terbesar.
+5. Memilih kelurahan dengan luas irisan terbesar di dalam kecamatan terpilih.
+6. Menghitung metrik cakupan kota, dominasi kecamatan, dan dominasi kelurahan.
+
+Struktur keluaran:
+- `h3_res6`
+- `kode_kecamatan`
+- `nama_kecamatan`
+- `kode_kelurahan`
+- `nama_kelurahan`
+- `lat`
+- `lon`
+- `luas_sel_m2`
+- `luas_dalam_kota_m2`
+- `luas_irisan_kecamatan_m2`
+- `luas_irisan_kelurahan_m2`
+- `persentase_cakupan_kota`
+- `persentase_dominasi_kecamatan`
+- `persentase_dominasi_kelurahan`
+
+Definisi metrik:
+
+1. `persentase_cakupan_kota`:
+   Luas bagian sel H3 yang berada di Kota Bandung dibagi luas seluruh sel H3, dikalikan 100%.
+
+2. `persentase_dominasi_kecamatan`:
+   Total luas irisan seluruh kelurahan pada kecamatan terpilih dibagi luas bagian sel yang berada di Kota Bandung, dikalikan 100%.
+
+3. `persentase_dominasi_kelurahan`:
+   Luas irisan kelurahan terpilih dibagi luas bagian sel yang berada di Kota Bandung, dikalikan 100%.
+
+Hasil validasi:
+- 10 record.
+- 10 H3 res6 unik.
+- Tidak ditemukan nilai null pada kolom wajib.
+- Tidak ditemukan duplikasi H3 res6.
+- Seluruh persentase berada pada rentang 0-100%.
+
+Pemetaan kecamatan dan kelurahan merupakan representasi wilayah dominan. Satu sel H3 dapat mencakup beberapa wilayah administratif sehingga tidak boleh dianggap seluruh sel berada pada satu kelurahan atau kecamatan terpilih.
+
+#### C. Audit geometri administrasi
+
+Dilakukan audit overlap antara poligon kelurahan BIG dan gabungan wilayah Kota Bandung.
+
+Hasil audit pada 10 sel H3 res6:
+- Overlap maksimum: sekitar 2,35 x 10^-11%.
+- Sel dengan overlap lebih dari 1%: 0.
+- Tidak ditemukan overlap administratif yang signifikan.
+
+Selisih numerik yang sangat kecil diperlakukan sebagai efek presisi komputasi geometri.
+
+#### D. Batasan penggunaan data wilayah
+
+1. Data wilayah administratif bersumber dari batas BIG.
+2. Atribusi wilayah berdasarkan luas irisan terbesar.
+3. Sel H3 yang melintasi batas administratif tetap dipertahankan.
+4. Nama kecamatan dan kelurahan menunjukkan wilayah dominan, bukan keseluruhan cakupan sel.
+5. Data usaha OSM tidak merepresentasikan seluruh populasi UMKM Kota Bandung.
+6. Agregasi H3 hanya menggambarkan objek usaha yang lolos proses seleksi dan validasi pada pipeline.
+
+### 5.8 Dataset Gold Data Quality
+
+Dataset:
+`data/gold/gold_data_quality`
+
+Dataset ini menyimpan hasil pemeriksaan kualitas data Silver.
+
+Struktur aktual:
+- `nama_dataset`
+- `nama_pemeriksaan`
+- `nilai_aktual`
+- `nilai_harapan`
+- `status`
+- `keterangan`
+- `waktu_pemeriksaan_utc`
+
+Hasil pemeriksaan terakhir:
+- 17 pemeriksaan PASS.
+- 1 pemeriksaan INFO.
+- 0 pemeriksaan FAIL.
+- 147 catatan objek tanpa nama dikategorikan sebagai INFO.
+
+Status PASS menunjukkan pemeriksaan memenuhi aturan yang ditetapkan. INFO menunjukkan kondisi yang perlu diketahui tetapi tidak menggagalkan validasi. FAIL menunjukkan pelanggaran terhadap aturan kualitas yang harus ditangani.
+
+
 ## 6. Struktur Keluaran Silver
 
 Nama dataset dan struktur awal yang direncanakan:
@@ -262,6 +420,8 @@ Nama dataset dan struktur awal yang direncanakan:
 | `silver_umkm_mitra` | Data UMKM sintetis yang telah dibersihkan | atribut UMKM, `h3_8`, `h3_6`, wilayah |
 | `silver_transaksi_pos` | Data transaksi yang telah dibersihkan | atribut transaksi dan referensi UMKM |
 | `silver_item_transaksi` | Data rincian item transaksi yang telah dibersihkan | atribut item dan referensi transaksi |
+| `silver_wilayah_h3` |	Atribusi wilayah administratif H3 res8	| Jumlah 184 |
+| `silver_wilayah_h3_res6` |	Atribusi wilayah administratif H3 res6 |	Jumlah 10|
 
 Nama dan lokasi direktori fisik Parquet ditetapkan dalam implementasi pipeline. Perubahan skema harus dikomunikasikan kepada pengembang yang menggunakan dataset tersebut.
 
@@ -354,6 +514,12 @@ Dataset Silver dapat dinyatakan memenuhi kontrak apabila:
 8. Data yang tidak valid dapat ditelusuri melalui catatan kualitas dan label data kotor.
 9. Dataset hasil transformasi dapat dibaca kembali dari format Parquet.
 10. Proses transformasi dapat dijalankan ulang tanpa mengubah data sumber.
+11. Dataset indeks H3 res8 dan res6 memiliki hubungan parent-child yang valid.
+12. Pemetaan wilayah H3 res8 dan res6 menggunakan batas administrasi BIG.
+13. Setiap H3 memiliki satu representasi wilayah dominan yang konsisten.
+14. Kualitas irisan wilayah dicatat melalui metrik persentase irisan.
+15. Hasil pemeriksaan Data Quality tersimpan dalam gold_data_quality.
+16. Dataset wilayah administratif telah melalui pemeriksaan null, duplikasi, dan audit geometri.
 
 ## 11. Implementasi dan Hasil Pengembangan Minggu Kedua
 
