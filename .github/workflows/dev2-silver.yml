@@ -6,6 +6,8 @@ on:
       - feature/r2-gold-p2
     paths:
       - '.github/workflows/dev2-silver.yml'
+      - 'pipeline/gold/**'
+      - 'data/referensi/**'
   workflow_dispatch:
 
 permissions:
@@ -25,7 +27,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: python -m pip install gdown pyarrow
+        run: python -m pip install gdown pyarrow duckdb h3
 
       - name: Download Silver data
         env:
@@ -86,4 +88,29 @@ jobs:
           print("TOTAL BARIS WILAYAH:", len(cells))
           print("H3 UNIK:", len(set(cells)))
 
+          assert len(counts) == 12
+          assert sum(counts.values()) == 3127
+          assert len(cells) == len(set(cells)) == 184
+
+          print("SILVER CATEGORY VALIDATION SUCCESS")
           PY
+
+      - name: Generate Gold baseline
+        run: |
+          python -m pipeline.gold.ke_duckdb \
+            --output data/gold/gold_demo.duckdb
+
+      - name: Generate Gold from Silver
+        run: |
+          python -m pipeline.gold.ke_duckdb_silver \
+            --demo data/gold/gold_demo.duckdb \
+            --silver data/silver \
+            --output data/gold/gold_silver.duckdb
+
+      - name: Upload Gold Silver database
+        uses: actions/upload-artifact@v4
+        with:
+          name: gold-duckdb-silver
+          path: data/gold/gold_silver.duckdb
+          if-no-files-found: error
+          retention-days: 7
