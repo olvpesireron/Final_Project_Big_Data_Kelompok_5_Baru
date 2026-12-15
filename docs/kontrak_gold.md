@@ -1,8 +1,16 @@
-# Kontrak Gold 
+# Kontrak Gold
 
-Status: draf untuk Progres 1. Menunggu kontrak Silver resmi dari R1
-(docs/kontrak_silver.md). Kolom bisa berubah lewat pull request yang
-disetujui ketiga developer.
+Status: Progres 2 (P2) — integrasi Silver OSM ke Gold DuckDB
+berhasil melalui GitHub Actions. Menunggu review PR #36.
+
+Data usaha dan wilayah sudah menggunakan output Silver dari R1.
+Referensi biaya masih menggunakan data demo. Skor peluang,
+data bangunan, jalan, dan proyeksi penjualan belum tersedia
+secara lengkap.
+
+Kontrak tabel tetap menjadi acuan integrasi R2 dan R3.
+Perubahan skema harus disetujui ketiga developer melalui
+pull request.
 
 Revisi 1 (cube): aturan aditivitas diperketat dan cara membangun
 `gold_cube_peluang` / `gold_rollup_wilayah` diubah agar tidak ada
@@ -10,7 +18,7 @@ penghitungan ganda. Perubahan ini memengaruhi pembacaan kolom oleh R3, jadi
 perlu disetujui ketiga developer lewat pull request (aturan B.7).
 
 Prinsip:
-1. Tabel Gold hanya menyimpan kolom aditif. Rasio (misalnya pesaing per
+1. Ukuran agregasi pada cube dan rollup hanya menyimpan kolom aditif. Rasio (misalnya pesaing per
    1.000 bangunan) dihitung di aplikasi.
 2. Setiap ukuran punya "dimensi sah" (lihat aturan aditivitas). Ukuran
    yang dibaca di luar dimensi sahnya bernilai NULL.
@@ -358,5 +366,74 @@ Cek konsistensi: loaded_at berubah setiap Gold dimuat ulang.
 - Nama kanonik jenis usaha ("Konter pulsa dan aksesori" vs "... HP") dan
   nama kolom H3 di umkm_mitra (h3 vs h3_8): disepakati dengan R1.
 
-## Revisi P2 — demo (usulan, belum disetujui)
+## Revisi P2 — demo awal (arsip, usulan belum disetujui)
 Generator `python -m pipeline.gold.ke_duckdb` membaca biaya_usaha_demo.csv dan membuat gold.duckdb. Tabel demo_info menandai simulasi. Tersedia gold_sel_h3, gold_rekomendasi, gold_cube_peluang, gold_rollup_wilayah. Tiga sel H3 valid di sekitar Bandung, nama kecamatan fiktif, angka bangunan/pesaing/penjualan simulasi. Skor sementara bangunan/(1+pesaing), ukuran sekitar hanya sel sendiri, bukan metode HKI final. Q adalah asumsi. Nama konter mengikuti config Week 1 (tanpa HP); issue #26 perlu diselaraskan. Tabel produk, jalan, batas, titik pesaing, metadata dan kualitas belum disediakan. Aplikasi harus menampilkan label simulasi dan tidak mengklaim hasil sebagai rekomendasi nyata. Generator menolak menimpa database yang sudah ada. Uji read-only dilakukan saat generator dijalankan. SQL demo bukan pengganti pipeline Spark #26.
+
+## Revisi P2 — integrasi Silver OSM (menunggu review PR #36)
+
+Generator `pipeline/gold/ke_duckdb_silver.py` menggunakan output Parquet
+Silver dari R1. Workflow `.github/workflows/dev2-silver.yml` mengunduh
+Silver dari Google Drive, melakukan audit, membangun Gold DuckDB,
+dan mengunggah hasil sebagai artifact GitHub Actions.
+
+Database untuk integrasi R3: `gold_silver.duckdb`, dari artifact
+`gold-duckdb-silver.zip`. Database demo awal tetap tersedia sebagai fixture
+pengujian, bukan sumber utama integrasi P2.
+
+### Hasil validasi P2
+
+| Pemeriksaan | Hasil |
+|---|---:|
+| File Parquet Silver yang diaudit | 15 |
+| Sel H3 resolusi 8 unik | 184 |
+| Kategori usaha | 12 |
+| Tempat usaha OSM | 3.127 |
+| Baris rekomendasi | 2.208 |
+| Total pesaing pada cube | 3.127 |
+| Total pesaing pada rollup | 3.127 |
+
+GitHub Actions berhasil menjalankan validasi dengan keluaran
+`SILVER GOLD VALIDATION SUCCESS`. Jumlah baris rekomendasi adalah
+184 sel x 12 jenis usaha, bukan jumlah usaha aktual atau rekomendasi
+yang sudah memiliki skor tervalidasi.
+
+### Status ketersediaan data
+
+- Data usaha dan wilayah berasal dari pipeline Silver OSM R1.
+- Referensi biaya masih menggunakan `data/referensi/biaya_usaha_demo.csv`
+  dan belum merupakan referensi biaya aktual yang tervalidasi.
+- Skor peluang, data bangunan, jalan, transaksi dan proyeksi penjualan
+  belum tersedia secara lengkap. Nilai yang belum tersedia harus
+  diperlakukan sebagai NULL, bukan nol atau hasil observasi nyata.
+- Skema dan aturan agregasi pada bagian sebelumnya tetap menjadi target
+  kontrak. Keberadaan seluruh tabel dan kolom target belum dikonfirmasi
+  untuk database P2 ini. Pemeriksaan ukuran bangunan dan transaksi
+  dilakukan setelah sumber datanya tersedia.
+- Nama kategori konter pada Silver adalah `Konter pulsa dan aksesori HP`;
+  penyelarasan dengan nama kanonik di config.py tetap perlu disepakati.
+
+### Panduan integrasi R3
+
+Gunakan `gold_silver.duckdb` sebagai pengganti database demo awal dan
+buka dengan mode read-only:
+
+```python
+import duckdb
+
+con = duckdb.connect("gold_silver.duckdb", read_only=True)
+```
+
+Sesuaikan path dengan lokasi file di aplikasi. Gunakan `gold_sel_h3`
+untuk sel peta, `gold_rekomendasi` untuk kandidat usaha, serta
+`gold_cube_peluang` dan `gold_rollup_wilayah` untuk agregasi.
+Aplikasi harus menangani NULL dan menampilkan keterangan bahwa biaya
+masih demo. Jangan mengklaim skor, proyeksi laba, atau rekomendasi
+sebagai hasil tervalidasi jika input yang dibutuhkan belum tersedia.
+
+### Pekerjaan lanjutan
+
+- Validasi sumber referensi biaya usaha (#27).
+- Lengkapi data bangunan, jalan, transaksi dan proyeksi penjualan.
+- Finalisasi metode skor peluang dan validasi terhadap baseline.
+- Verifikasi kesesuaian seluruh skema Gold dengan kebutuhan R3.
+- Review PR #36 bersama tim sebelum merge ke develop.
