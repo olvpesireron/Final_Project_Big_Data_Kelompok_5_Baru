@@ -1,11 +1,108 @@
-"""Adapter data aplikasi.
+"""Adapter data aplikasi TitikRintis."""
 
-Pada Progres 2, modul ini akan membaca gold.duckdb secara read-only atau
-PostgreSQL untuk Mode Server. Halaman Streamlit harus memakai fungsi dari
-modul ini, bukan membaca Bronze atau Silver secara langsung.
-"""
+from pathlib import Path
+import duckdb
+import streamlit as st
 
 
-def get_application_status() -> str:
-    """Mengembalikan status sementara untuk kerangka Progres 1."""
-    return "Kerangka aplikasi tersedia. Koneksi data Gold akan dibuat pada Progres 2."
+BASE_DIR = Path(__file__).resolve().parent.parent
+DB_PATH = BASE_DIR / "dist" / "gold_silver.duckdb"
+
+
+def get_db_path():
+    if not DB_PATH.is_file():
+        raise FileNotFoundError(
+            f"Database tidak ditemukan: {DB_PATH}"
+        )
+
+    return DB_PATH
+
+
+def get_connection():
+    return duckdb.connect(
+        str(get_db_path()),
+        read_only=True
+    )
+
+
+def get_application_status():
+    try:
+        with get_connection() as conn:
+            tables = conn.execute("SHOW TABLES").fetchall()
+
+        return f"Database Gold terhubung. {len(tables)} tabel tersedia."
+
+    except Exception as e:
+        return f"Koneksi database gagal: {e}"
+
+def get_data_version():
+    db_path = get_db_path()
+
+    with get_connection() as conn:
+        tables = conn.execute("SHOW TABLES").fetchall()
+
+        if ("gold_metadata",) in tables:
+            version = conn.execute(
+                "SELECT MAX(loaded_at) FROM gold_metadata"
+            ).fetchone()[0]
+
+            if version is not None:
+                return str(version)
+
+    return str(db_path.stat().st_mtime_ns)
+
+@st.cache_data(show_spinner=False)
+def _cached_query(db_path, version, sql, params):
+    with duckdb.connect(db_path, read_only=True) as conn:
+        return conn.execute(sql, params).df()
+
+
+def query_data(sql, params=None):
+    return _cached_query(
+        str(get_db_path()),
+        get_data_version(),
+        sql,
+        tuple(params or [])
+    )
+
+def get_h3_cells(wilayah=None):
+    sql = "SELECT * FROM gold_sel_h3"
+    params = []
+
+    if wilayah:
+        sql += " WHERE kabupaten = ?"
+        params.append(wilayah)
+
+    return query_data(sql, params)
+
+def get_wilayah():
+    sql = """
+        SELECT DISTINCT kabupaten
+        FROM gold_sel_h3
+        WHERE kabupaten IS NOT NULL
+        ORDER BY kabupaten
+    """
+
+    return query_data(sql)["kabupaten"].tolist()
+
+def rekomendasi(modal, minat, wilayah):
+    sql = """
+        SELECT *
+        FROM gold_rekomendasi
+        WHERE modal_awal <= ?
+        AND LOWER(kategori_minat) = ?
+        AND kabupaten = ?
+        ORDER BY skor DESC NULLS LAST,
+                 modal_awal ASC,
+                 h3_8 ASC,
+                 jenis_usaha ASC
+        LIMIT 5
+    """
+
+    params = [
+        modal,
+        minat.strip().lower(),
+        wilayah
+    ]
+
+    return query_data(sql, params)
