@@ -54,3 +54,36 @@ jobs:
 
           print("\nSILVER AUDIT SUCCESS")
           PY
+
+      - name: Validate Silver categories
+        run: |
+          python - <<'PY'
+          import pyarrow.dataset as ds
+          from collections import Counter
+
+          base = "data/silver/"
+          t = ds.dataset(
+              base + "silver_h3_usaha_agregat",
+              format="parquet"
+          ).to_table()
+
+          counts = Counter()
+          for r in t.to_pylist():
+              counts[r["kategori_umkm"]] += r["jumlah_usaha"]
+
+          print("=== KATEGORI SILVER ===")
+          for k, v in sorted(counts.items(), key=lambda x: str(x[0])):
+              print(k, ":", v)
+
+          print("TOTAL USAHA:", sum(counts.values()))
+
+          w = ds.dataset(
+              base + "silver_wilayah_h3",
+              format="parquet"
+          ).to_table()
+
+          cells = w.column("h3_res8").to_pylist()
+          print("TOTAL BARIS WILAYAH:", len(cells))
+          print("H3 UNIK:", len(set(cells)))
+
+          PY
