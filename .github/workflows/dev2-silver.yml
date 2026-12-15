@@ -1,0 +1,56 @@
+name: Dev 2 - Silver Data Audit
+
+on:
+  push:
+    branches:
+      - feature/r2-gold-p2
+    paths:
+      - '.github/workflows/dev2-silver.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-silver:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: python -m pip install gdown pyarrow
+
+      - name: Download Silver data
+        env:
+          SILVER_DRIVE_URL: ${{ secrets.SILVER_DRIVE_URL }}
+        run: |
+          gdown --folder "$SILVER_DRIVE_URL" -O data/silver
+
+      - name: Audit Silver Parquet
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import pyarrow.parquet as pq
+
+          files = sorted(Path("data/silver").rglob("*.parquet"))
+          assert files, "Tidak ada file Parquet"
+
+          print("Total file:", len(files))
+
+          for file in files:
+              parquet = pq.ParquetFile(file)
+              print("\n" + "=" * 60)
+              print("FILE:", file)
+              print("ROWS:", parquet.metadata.num_rows)
+              print("SCHEMA:")
+              print(parquet.schema_arrow)
+
+          print("\nSILVER AUDIT SUCCESS")
+          PY
