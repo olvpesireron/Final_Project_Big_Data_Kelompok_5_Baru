@@ -218,8 +218,19 @@ def render_login_page() -> None:
         """
         <style>
         [data-testid="stSidebar"] { display: none; }
-        [data-testid="stHeader"] { background: transparent; }
-        .login-page { text-align: center; padding: 2.3rem 0 1rem; }
+        .stApp:has(.login-page) {
+            background:
+                radial-gradient(ellipse at 12% 18%, #ffdbe8, transparent 45%),
+                radial-gradient(ellipse at 92% 14%, #dcd4ff, transparent 47%),
+                radial-gradient(ellipse at 92% 88%, #cfebff, transparent 48%),
+                radial-gradient(ellipse at 12% 95%, #d7f4e2, transparent 44%),
+                linear-gradient(140deg, #fff0d8, #fff9ea 52%, #f5e7fc);
+        }
+        .stApp:has(.login-page) [data-testid="stHeader"] { background: transparent; }
+        .stApp:has(.login-page) .block-container {
+            max-width: 560px; padding: clamp(3rem, 8vh, 6rem) 1.25rem 2rem;
+        }
+        .login-page { text-align: center; padding: 0 0 .65rem; }
         .login-mark {
             align-items: center; background: linear-gradient(135deg, #8C80C8, #6DB7A1);
             border-radius: 18px; box-shadow: 0 12px 28px rgba(110, 106, 164, .24);
@@ -229,11 +240,23 @@ def render_login_page() -> None:
         .login-kicker { color: #746AA9; font-size: .75rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
         .login-title { color: #26354A; font-size: clamp(2rem, 4vw, 3.15rem); font-weight: 800; letter-spacing: -.045em; margin: .35rem 0 .55rem; }
         .login-subtitle { color: #68758A; font-size: 1rem; margin: 0 auto; max-width: 470px; }
-        .login-note { color: #758197; font-size: .82rem; line-height: 1.65; text-align: center; }
-        div[data-testid="stVerticalBlockBorderWrapper"] {
-            background: rgba(255,255,255,.88); border: 1px solid #E2E4EF !important;
-            border-radius: 22px !important; box-shadow: 0 18px 48px rgba(67, 79, 115, .13);
-            padding: .65rem .6rem .4rem;
+        .login-note { color: #505c73; font-size: .82rem; line-height: 1.55; text-align: center; }
+        .st-key-login_card {
+            background: linear-gradient(#fff, #fff) padding-box,
+                linear-gradient(90deg, #fac8dc, #ffe1a8, #bbe9d3, #bcdfff, #d9c6ff) border-box;
+            color: #26354a;
+            border: 3px solid transparent;
+            border-radius: 24px;
+            box-shadow: 0 18px 48px rgba(67, 79, 115, .16);
+            padding: clamp(1rem, 4vw, 2rem);
+        }
+        .st-key-login_card [data-testid="stForm"] { border: 0; padding: 0; }
+        .st-key-login_card [data-testid="stFormSubmitButton"] button {
+            background: #584489; color: white; border: 0;
+            border-radius: 12px; min-height: 46px; font-weight: 700;
+        }
+        .st-key-login_card [data-testid="stFormSubmitButton"] button:hover {
+            background: #493372; color: white;
         }
         </style>
         <div class="login-page">
@@ -246,9 +269,8 @@ def render_login_page() -> None:
         unsafe_allow_html=True,
     )
 
-    left, form_column, right = st.columns([1, 1.15, 1])
-    with form_column:
-        with st.container(border=True):
+    with st.container(key="login_card"):
+        with st.container():
             st.markdown("#### Masuk ke TitikRintis")
             st.caption("Gunakan akun Administrator yang diberikan untuk lingkungan lokal.")
             with st.form("login_page_form"):
