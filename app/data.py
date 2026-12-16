@@ -102,7 +102,7 @@ def rekomendasi(modal, minat, wilayah):
         SELECT *
         FROM gold_rekomendasi
         WHERE modal_awal <= ?
-        AND LOWER(kategori_minat) = ?
+        AND LOWER(TRIM(kategori_minat)) = ?
         AND kabupaten = ?
         ORDER BY skor DESC NULLS LAST,
                  modal_awal ASC,
@@ -118,3 +118,13 @@ def rekomendasi(modal, minat, wilayah):
     ]
 
     return query_data(sql, params)
+
+
+def get_wizard_options():
+    """Ambil pasangan wilayah dan kategori yang tersedia di tabel kandidat."""
+    return query_data("""
+        SELECT DISTINCT kabupaten, LOWER(TRIM(kategori_minat)) AS kategori_minat
+        FROM gold_rekomendasi
+        WHERE TRIM(kabupaten) <> '' AND TRIM(kategori_minat) <> ''
+        ORDER BY kabupaten, kategori_minat
+    """)
