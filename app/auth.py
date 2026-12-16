@@ -208,32 +208,81 @@ def require_admin() -> bool:
     return False
 
 
-def render_login_status() -> None:
-    """Render formulir login/logout di sidebar Streamlit."""
+def render_login_page() -> None:
+    """Tampilkan halaman masuk penuh sebelum pengguna mengakses aplikasi."""
     if st is None:
         raise RuntimeError("Streamlit belum terpasang. Jalankan: pip install -r requirements.txt")
-    init_auth_db()
-    if is_logged_in():
-        st.sidebar.success(f"Masuk sebagai **{st.session_state.username}** · {st.session_state.role}")
-        if st.sidebar.button("Logout", use_container_width=True):
-            _clear_session()
-            st.rerun()
-        return
 
-    st.sidebar.markdown("#### Login Administrator")
-    with st.sidebar.form("login_admin_form"):
-        username = st.text_input("Username", key="login_username")
-        password = st.text_input("Password", type="password", key="login_password")
-        submitted = st.form_submit_button("Masuk", use_container_width=True)
-    if submitted:
-        result = authenticate(username, password)
-        if result.success:
-            st.session_state.authenticated = True
-            st.session_state.username = result.username
-            st.session_state.role = result.role
-            st.session_state.last_activity = _now()
-            st.sidebar.success(result.message)
-            st.rerun()
-        else:
-            st.sidebar.error(result.message)
-    st.sidebar.caption("Akun demo tersedia pada panduan pengujian. Gunakan hanya untuk pengembangan lokal.")
+    init_auth_db()
+    st.markdown(
+        """
+        <style>
+        [data-testid="stSidebar"] { display: none; }
+        [data-testid="stHeader"] { background: transparent; }
+        .login-page { text-align: center; padding: 2.3rem 0 1rem; }
+        .login-mark {
+            align-items: center; background: linear-gradient(135deg, #8C80C8, #6DB7A1);
+            border-radius: 18px; box-shadow: 0 12px 28px rgba(110, 106, 164, .24);
+            color: white; display: inline-flex; font-size: 1.55rem; height: 58px;
+            justify-content: center; margin-bottom: 1rem; width: 58px;
+        }
+        .login-kicker { color: #746AA9; font-size: .75rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+        .login-title { color: #26354A; font-size: clamp(2rem, 4vw, 3.15rem); font-weight: 800; letter-spacing: -.045em; margin: .35rem 0 .55rem; }
+        .login-subtitle { color: #68758A; font-size: 1rem; margin: 0 auto; max-width: 470px; }
+        .login-note { color: #758197; font-size: .82rem; line-height: 1.65; text-align: center; }
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            background: rgba(255,255,255,.88); border: 1px solid #E2E4EF !important;
+            border-radius: 22px !important; box-shadow: 0 18px 48px rgba(67, 79, 115, .13);
+            padding: .65rem .6rem .4rem;
+        }
+        </style>
+        <div class="login-page">
+          <div class="login-mark">✦</div>
+          <div class="login-kicker">TitikRintis · Platform UMKM</div>
+          <div class="login-title">Mulai dari titik yang tepat.</div>
+          <p class="login-subtitle">Masuk untuk mengelola data peluang usaha dan memantau kualitas rekomendasi secara aman.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    left, form_column, right = st.columns([1, 1.15, 1])
+    with form_column:
+        with st.container(border=True):
+            st.markdown("#### Masuk ke TitikRintis")
+            st.caption("Gunakan akun Administrator yang diberikan untuk lingkungan lokal.")
+            with st.form("login_page_form"):
+                username = st.text_input("Username", placeholder="Masukkan username")
+                password = st.text_input("Password", type="password", placeholder="Masukkan password")
+                submitted = st.form_submit_button("Masuk ke aplikasi", use_container_width=True)
+            if submitted:
+                result = authenticate(username, password)
+                if result.success:
+                    st.session_state.authenticated = True
+                    st.session_state.username = result.username
+                    st.session_state.role = result.role
+                    st.session_state.last_activity = _now()
+                    st.rerun()
+                else:
+                    st.error(result.message)
+            st.markdown(
+                "<p class='login-note'>🔒 Password dilindungi dengan Argon2id. Sesi berakhir otomatis setelah 30 menit tidak aktif.</p>",
+                unsafe_allow_html=True,
+            )
+
+    st.markdown(
+        "<p class='login-note'>TitikRintis menggunakan data untuk membantu pengambilan keputusan, bukan menjamin keuntungan usaha.</p>",
+        unsafe_allow_html=True,
+    )
+
+
+def render_login_status() -> None:
+    """Render status pengguna dan logout di sidebar setelah login."""
+    if st is None:
+        raise RuntimeError("Streamlit belum terpasang. Jalankan: pip install -r requirements.txt")
+    if not is_logged_in():
+        return
+    st.sidebar.success(f"Masuk sebagai **{st.session_state.username}** · {st.session_state.role}")
+    if st.sidebar.button("Logout", use_container_width=True):
+        _clear_session()
+        st.rerun()
