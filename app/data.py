@@ -1,8 +1,12 @@
 """Adapter data aplikasi TitikRintis."""
 
 from pathlib import Path
-import duckdb
 import streamlit as st
+
+try:
+    import duckdb
+except ModuleNotFoundError:
+    duckdb = None
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -19,6 +23,10 @@ def get_db_path():
 
 
 def get_connection():
+    if duckdb is None:
+        raise RuntimeError(
+            "Library DuckDB belum terpasang. Jalankan: python -m pip install duckdb"
+        )
     return duckdb.connect(
         str(get_db_path()),
         read_only=True
@@ -53,6 +61,10 @@ def get_data_version():
 
 @st.cache_data(show_spinner=False)
 def _cached_query(db_path, version, sql, params):
+    if duckdb is None:
+        raise RuntimeError(
+            "Library DuckDB belum terpasang. Jalankan: python -m pip install duckdb"
+        )
     with duckdb.connect(db_path, read_only=True) as conn:
         return conn.execute(sql, params).df()
 
