@@ -6,7 +6,7 @@ rekomendasi akan dihubungkan ke Gold pada progres berikutnya.
 
 import streamlit as st
 
-from auth import render_login_status
+from auth import render_login_status, require_admin
 from data import get_application_status
 from peta import render_map_notice
 
@@ -206,11 +206,12 @@ if selected_page == "Peta Peluang":
     render_map_notice()
 
 if selected_page == "Pipeline dan Kualitas Data":
-    metric_1, metric_2, metric_3 = st.columns(3)
-    metric_1.metric("Sumber data", "Gold", "Target P2")
-    metric_2.metric("Status pipeline", "Belum terhubung", "Progres 1")
-    metric_3.metric("Peta offline", "Direncanakan", "Progres 3")
-    st.info(get_application_status())
+    if require_admin():
+        metric_1, metric_2, metric_3 = st.columns(3)
+        metric_1.metric("Sumber data", "Gold", "Target P2")
+        metric_2.metric("Status pipeline", "Belum terhubung", "Progres 1")
+        metric_3.metric("Peta offline", "Direncanakan", "Progres 3")
+        st.info(get_application_status())
 
 st.divider()
 st.caption("© OpenStreetMap contributors • TitikRintis")
