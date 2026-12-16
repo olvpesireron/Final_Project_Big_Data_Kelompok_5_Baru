@@ -1,5 +1,7 @@
 """Peta peluang usaha TitikRintis."""
 
+from html import escape
+
 import streamlit as st
 
 try:
@@ -13,7 +15,8 @@ except ModuleNotFoundError:
 from data import get_h3_cells, get_wilayah
 
 
-def render_map_notice():
+@st.fragment
+def render_map_notice(wilayah=None):
     st.subheader("Peta Peluang Usaha")
 
     if folium is None or h3 is None or st_folium is None:
@@ -24,16 +27,14 @@ def render_map_notice():
         return
 
     try:
-        wilayah_list = get_wilayah()
+        if wilayah is None:
+            wilayah_list = get_wilayah()
+            if not wilayah_list:
+                st.warning("Data wilayah belum tersedia.")
+                return
+            wilayah = st.selectbox("Pilih wilayah", wilayah_list)
 
-        if not wilayah_list:
-            st.warning("Data wilayah belum tersedia.")
-            return
-
-        wilayah = st.selectbox(
-            "Pilih wilayah",
-            wilayah_list
-        )
+        background = st.radio("Latar peta", ["Satelit", "Jalan (OSM)"], horizontal=True)
 
         cells = get_h3_cells(wilayah)
 
@@ -41,15 +42,17 @@ def render_map_notice():
             st.warning("Data sel H3 belum tersedia.")
             return
 
-        peta = folium.Map(
-            location=[
-                cells["lat"].mean(),
-                cells["lon"].mean()
-            ],
-            zoom_start=12,
-            tiles="OpenStreetMap"
-        )
+        peta = folium.Map(tiles=None, control_scale=True)
+        if background == "Satelit":
+            folium.TileLayer(
+                tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                attr="Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+                max_native_zoom=19,
+            ).add_to(peta)
+        else:
+            folium.TileLayer("OpenStreetMap").add_to(peta)
 
+        bounds = []
         for _, row in cells.iterrows():
             cell_id = row["h3_8"]
 
@@ -60,27 +63,32 @@ def render_map_notice():
                 continue
 
             boundary = h3.cell_to_boundary(cell_id)
+            bounds.extend(boundary)
+            kecamatan = escape(str(row["kecamatan"])) if row["kecamatan"] is not None else "Belum tersedia"
+            kabupaten = escape(str(wilayah))
 
             folium.Polygon(
                 locations=boundary,
-                color="#64748B",
-                weight=1,
+                color="#78E6FF",
+                weight=2,
                 fill=True,
-                fill_color="#94A3B8",
-                fill_opacity=0.5,
-                tooltip=f"{row['kecamatan']}",
+                fill_color="#329AB5",
+                fill_opacity=0.22,
+                tooltip=kecamatan,
                 popup=folium.Popup(
                     f"""
                     <b>ID H3:</b> {cell_id}<br>
-                    <b>Kecamatan:</b> {row['kecamatan']}<br>
-                    <b>Kabupaten:</b> {row['kabupaten']}<br>
-                    <b>Skor:</b> Belum ditampilkan
+                    <b>Kecamatan:</b> {kecamatan}<br>
+                    <b>Kabupaten:</b> {kabupaten}
                     """,
                     max_width=300
                 )
             ).add_to(peta)
 
-        st.metric("Jumlah data sel H3", len(cells))
+        if not bounds:
+            st.warning("Wilayah ini belum memiliki geometri H3 yang valid.")
+            return
+        peta.fit_bounds(bounds)
 
         st_folium(
             peta,
@@ -89,9 +97,7 @@ def render_map_notice():
             returned_objects=[]
         )
 
-        st.caption("© OpenStreetMap contributors")
-        st.caption("Abu-abu: skor peluang belum divisualisasikan.")
-        st.info("Data demo Progres 2.")
+        st.caption("Garis biru menandai cakupan sel H3 dari Gold. Klik sel untuk melihat lokasinya. Latar peta memerlukan internet.")
 
     except Exception as e:
         st.error(f"Gagal menampilkan peta: {e}")

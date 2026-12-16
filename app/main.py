@@ -8,6 +8,7 @@ import streamlit as st
 
 from auth import is_logged_in, render_login_page, render_login_status, require_admin
 from data import get_application_status
+from wizard import render_wizard
 from peta import render_map_notice
 
 
@@ -127,7 +128,7 @@ if not is_logged_in():
 
 PAGES = {
     "Beranda": "Mulai dari sini untuk memahami aplikasi.",
-    "Wizard Rekomendasi": "Masukkan modal, minat, wilayah, dan toleransi risiko.",
+    "Wizard Rekomendasi": "Pilih wilayah, minat usaha, dan batas modal.",
     "Peta Peluang": "Peta akan menampilkan sel peluang, pesaing, dan batas wilayah.",
     "Produk dan Harga": "Produk awal dan harga rekomendasi akan tampil di halaman ini.",
     "Kalkulator Modal dan BEP": "Hitung modal, laba, BEP, dan lama balik modal.",
@@ -167,46 +168,23 @@ if selected_page == "Beranda":
     st.markdown(
         """
         <section class="hero-panel">
-          <div class="brand-kicker">TitikRintis • Data simulasi</div>
+          <div class="brand-kicker">TitikRintis • Gold DuckDB</div>
           <h1 class="brand-title">Cari usaha yang <span>cocok.</span></h1>
-          <p class="brand-subtitle">Temukan titik awal usaha yang lebih terarah - dari modal, lokasi, produk, sampai perkiraan balik modal.</p>
+          <p class="brand-subtitle">Cari kandidat usaha berdasarkan wilayah, minat, dan batas modal.</p>
         </section>
         """,
         unsafe_allow_html=True,
     )
-    filter_1, filter_2, filter_3, filter_4 = st.columns([1.2, 1.2, 1.2, 1])
-    with filter_1:
-        st.selectbox("Modal tersedia", ["Rp10.000.000", "Rp20.000.000", "Rp30.000.000", "Rp50.000.000"])
-    with filter_2:
-        st.selectbox("Minat usaha", ["Makanan & minuman", "Jasa", "Ritel"])
-    with filter_3:
-        st.selectbox("Wilayah", ["Akan diisi dari data Gold"])
-    with filter_4:
-        st.write("")
-        st.button("Cari Rekomendasi", disabled=True, use_container_width=True, help="Data Gold akan dihubungkan pada Progres 2.")
-
-    recommendation_col, map_col, detail_col = st.columns([1, 2.15, 1.6], gap="small")
-    with recommendation_col:
-        st.markdown("<div class='dashboard-panel'><h2>5 Rekomendasi</h2><div class='recommendation active'><span class='rank'>1</span> Toko roti dan kue</div><div class='recommendation'><span class='rank'>2</span> Warung makan</div><div class='recommendation'><span class='rank'>3</span> Kedai minuman</div><div class='recommendation'><span class='rank'>4</span> Sarapan rumahan</div><div class='recommendation'><span class='rank'>5</span> Jajanan pasar</div></div>", unsafe_allow_html=True)
-    with map_col:
-        st.markdown("<div class='dashboard-panel'><h2>Peta Peluang Usaha</h2><div class='map-canvas'><div class='hex mid' style='top:40px;left:180px'>Area B</div><div class='hex low' style='top:135px;left:55px'>Area E</div><div class='hex low' style='top:138px;right:40px'>Area C</div><div class='hex focus' style='top:180px;left:185px'>Area A</div><div class='hex mid' style='bottom:35px;left:75px'>Area D</div><div class='hex mid' style='bottom:38px;right:58px'>Area F</div><span class='map-pin' style='top:105px;left:88px'>●</span><span class='map-pin' style='top:115px;right:90px'>●</span><span class='map-pin' style='bottom:48px;left:48%'>●</span></div><div class='legend'>■ Tinggi &nbsp; ■ Sedang &nbsp; ■ Rendah &nbsp; ● Pesaing &nbsp; • Data simulasi</div></div>", unsafe_allow_html=True)
-    with detail_col:
-        st.markdown("<div class='dashboard-panel'><div class='detail-header'><div class='section-label' style='color:#E7F5ED'>Rekomendasi utama</div><h2>Toko roti dan kue</h2><div>Area A • Wilayah simulasi</div></div><div class='detail-line'><span>Modal awal</span><strong>Rp25.000.000</strong></div><div class='detail-line'><span>Biaya bulanan</span><strong>Rp5.000.000</strong></div><h3>Produk utama</h3><p>• Brownies - Rp15.000<br>• Roti manis - Rp8.000</p><div class='detail-line'><span><strong>BEP</strong></span><strong>500 unit/bulan</strong></div><p><strong>Perkiraan balik modal</strong></p><div style='display:flex;gap:6px'><div class='scenario optimis'>Optimis<strong>9 bln</strong></div><div class='scenario realistis'>Realistis<strong>13 bln</strong></div><div class='scenario pesimis'>Pesimis<strong>20 bln</strong></div></div></div>", unsafe_allow_html=True)
-    st.markdown("<div class='notice'>Ini adalah tampilan simulasi untuk Progres 1. Nilai rekomendasi, peta, modal, dan BEP akan berasal dari data Gold pada progres berikutnya.</div>", unsafe_allow_html=True)
+    wilayah = render_wizard()
+    if wilayah is not None:
+        render_map_notice(wilayah)
 else:
     st.markdown("<div class='section-label'>TitikRintis • Progres 1</div>", unsafe_allow_html=True)
     st.header(selected_page)
     st.write(PAGES[selected_page])
 
 if selected_page == "Wizard Rekomendasi":
-    first, second = st.columns(2)
-    with first:
-        st.number_input("Modal maksimal (Rp)", min_value=0, step=1_000_000, format="%d")
-        st.selectbox("Minat usaha", ["Kuliner", "Jasa", "Ritel"])
-    with second:
-        st.selectbox("Wilayah", ["Akan diisi dari data Gold"])
-        st.select_slider("Toleransi risiko", options=["Rendah", "Sedang", "Tinggi"], value="Sedang")
-    st.button("Cari Rekomendasi", disabled=True, help="Data Gold akan dihubungkan pada Progres 2.")
+    render_wizard()
 
 if selected_page == "Peta Peluang":
     render_map_notice()
