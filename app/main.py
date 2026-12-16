@@ -6,7 +6,7 @@ rekomendasi akan dihubungkan ke Gold pada progres berikutnya.
 
 import streamlit as st
 
-from auth import render_login_status
+from auth import is_logged_in, render_login_page, render_login_status, require_admin
 from data import get_application_status
 from peta import render_map_notice
 
@@ -119,6 +119,12 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+# Pengunjung harus masuk lebih dahulu; navigasi dan data aplikasi baru terlihat
+# setelah sesi Administrator berhasil dibuat.
+if not is_logged_in():
+    render_login_page()
+    st.stop()
+
 PAGES = {
     "Beranda": "Mulai dari sini untuk memahami aplikasi.",
     "Wizard Rekomendasi": "Masukkan modal, minat, wilayah, dan toleransi risiko.",
@@ -206,11 +212,12 @@ if selected_page == "Peta Peluang":
     render_map_notice()
 
 if selected_page == "Pipeline dan Kualitas Data":
-    metric_1, metric_2, metric_3 = st.columns(3)
-    metric_1.metric("Sumber data", "Gold", "Target P2")
-    metric_2.metric("Status pipeline", "Belum terhubung", "Progres 1")
-    metric_3.metric("Peta offline", "Direncanakan", "Progres 3")
-    st.info(get_application_status())
+    if require_admin():
+        metric_1, metric_2, metric_3 = st.columns(3)
+        metric_1.metric("Sumber data", "Gold", "Target P2")
+        metric_2.metric("Status pipeline", "Belum terhubung", "Progres 1")
+        metric_3.metric("Peta offline", "Direncanakan", "Progres 3")
+        st.info(get_application_status())
 
 st.divider()
 st.caption("© OpenStreetMap contributors • TitikRintis")

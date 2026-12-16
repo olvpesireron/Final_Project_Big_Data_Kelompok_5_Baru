@@ -1,15 +1,27 @@
 """Peta peluang usaha TitikRintis."""
 
 import streamlit as st
-import folium
-import h3
 
-from streamlit_folium import st_folium
+try:
+    import folium
+    import h3
+    from streamlit_folium import st_folium
+except ModuleNotFoundError:
+    folium = None
+    h3 = None
+    st_folium = None
 from data import get_h3_cells, get_wilayah
 
 
 def render_map_notice():
     st.subheader("Peta Peluang Usaha")
+
+    if folium is None or h3 is None or st_folium is None:
+        st.info(
+            "Peta interaktif belum tersedia karena dependensi peta belum terpasang. "
+            "Login dan fitur lain tetap dapat digunakan."
+        )
+        return
 
     try:
         wilayah_list = get_wilayah()
