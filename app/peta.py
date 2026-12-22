@@ -13,10 +13,14 @@ except ModuleNotFoundError:
     h3 = None
     st_folium = None
 from data import get_h3_cells, get_wilayah
+from auth import ANALYSIS_ROLES, require_role, is_logged_in
 
 
 @st.fragment
 def render_map_notice(wilayah=None):
+    if not require_role(*ANALYSIS_ROLES):
+        return
+    is_logged_in()
     st.subheader("Peta Peluang Usaha")
 
     if folium is None or h3 is None or st_folium is None:

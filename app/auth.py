@@ -1,4 +1,4 @@
-"""Autentikasi lokal TitikRintis untuk administrator."""
+"""Autentikasi lokal TitikRintis untuk lima role."""
 
 from __future__ import annotations
 
@@ -25,6 +25,25 @@ LOCKOUT_MINUTES = 15
 MAX_FAILED_ATTEMPTS = 5
 DEMO_ADMIN_USERNAME = "admin"
 DEMO_ADMIN_PASSWORD = "TitikRintis!2026"
+DEMO_ACCOUNTS = {
+    "admin": "Administrator",
+    "pengusaha": "Calon Pengusaha",
+    "pendamping": "Pendamping UMKM",
+    "analis": "Analis Dinas",
+    "pembiayaan": "Lembaga Pembiayaan",
+}
+ROLES = tuple(DEMO_ACCOUNTS.values())
+ANALYSIS_ROLES = ROLES[:4]
+PAGE_ROLES = {
+    "Beranda": ROLES,
+    "Wizard Rekomendasi": ANALYSIS_ROLES,
+    "Peta Peluang": ANALYSIS_ROLES,
+    "Produk dan Harga": ANALYSIS_ROLES,
+    "Kalkulator Modal dan BEP": ANALYSIS_ROLES,
+    "Rencana Usaha Saya": ("Calon Pengusaha", "Pendamping UMKM", "Lembaga Pembiayaan"),
+    "Pemantauan Wilayah": ("Administrator", "Analis Dinas"),
+    "Pipeline dan Kualitas Data": ("Administrator",),
+}
 
 # PasswordHasher memakai varian Argon2id secara bawaan.
 PASSWORD_HASHER = PasswordHasher()
@@ -62,7 +81,7 @@ def _connect(db_path: Optional[Path | str] = None) -> sqlite3.Connection:
 
 
 def init_auth_db(db_path: Optional[Path | str] = None) -> Path:
-    """Siapkan SQLite dan akun demo admin bila belum ada."""
+    """Tambahkan akun demo yang belum ada, termasuk pada database W2."""
     path = _get_db_path(db_path)
     with _connect(path) as connection:
         connection.execute(
@@ -89,22 +108,22 @@ def init_auth_db(db_path: Optional[Path | str] = None) -> Path:
             )
             """
         )
-        demo_user = connection.execute(
-            "SELECT id FROM users WHERE username = ?", (DEMO_ADMIN_USERNAME,)
-        ).fetchone()
-        if demo_user is None:
+        for username, role in DEMO_ACCOUNTS.items():
+            if connection.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone():
+                continue
             now = _timestamp(_now())
-            connection.execute(
+            created = connection.execute(
                 """
-                INSERT INTO users (username, password_hash, role, created_at, updated_at)
-                VALUES (?, ?, 'Administrator', ?, ?)
+                INSERT OR IGNORE INTO users (username, password_hash, role, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
                 """,
-                (DEMO_ADMIN_USERNAME, PASSWORD_HASHER.hash(DEMO_ADMIN_PASSWORD), now, now),
+                (username, PASSWORD_HASHER.hash(DEMO_ADMIN_PASSWORD), role, now, now),
             )
-            connection.execute(
-                "INSERT INTO audit_log (username, event_type, created_at) VALUES (?, ?, ?)",
-                (DEMO_ADMIN_USERNAME, "demo_admin_created", now),
-            )
+            if created.rowcount:
+                connection.execute(
+                    "INSERT INTO audit_log (username, event_type, created_at) VALUES (?, ?, ?)",
+                    (username, "demo_account_created", now),
+                )
     return path
 
 
@@ -177,35 +196,75 @@ def authenticate(username: str, password: str, db_path: Optional[Path | str] = N
 def _clear_session() -> None:
     if st is None:
         return
-    for key in ("authenticated", "username", "role", "last_activity"):
-        st.session_state.pop(key, None)
+    st.session_state.clear()
 
 
-def is_logged_in() -> bool:
+def is_logged_in(*, touch: bool = True) -> bool:
     if st is None:
         return False
     if not st.session_state.get("authenticated"):
         return False
     last_activity = st.session_state.get("last_activity")
-    if not isinstance(last_activity, datetime) or _now() - last_activity > timedelta(minutes=SESSION_TIMEOUT_MINUTES):
+    if st.session_state.get("role") not in ROLES or not isinstance(last_activity, datetime) or _now() - last_activity >= timedelta(minutes=SESSION_TIMEOUT_MINUTES):
         _clear_session()
         return False
-    st.session_state.last_activity = _now()
+    if touch:
+        st.session_state.last_activity = _now()
     return True
 
 
 def is_admin() -> bool:
-    return is_logged_in() and st.session_state.get("role") == "Administrator"
+    return is_logged_in(touch=False) and st.session_state.get("role") == "Administrator"
+
+
+def allowed_pages(role: str) -> list[str]:
+    return [page for page, roles in PAGE_ROLES.items() if role in roles]
+
+
+def require_role(*roles: str) -> bool:
+    """Periksa sesi dan role sebelum menjalankan konten yang dilindungi."""
+    if is_logged_in(touch=False) and st.session_state.get("role") in roles:
+        return True
+    if st is not None:
+        st.warning("Akses ditolak. Halaman ini tidak tersedia untuk akun Anda.")
+    return False
 
 
 def require_admin() -> bool:
     """Tahan isi halaman khusus admin sampai autentikasi berhasil."""
-    if is_admin():
-        return True
-    if st is None:
-        return False
-    st.warning("Halaman ini khusus Administrator. Silakan login dari sidebar.")
-    return False
+    return require_role("Administrator")
+
+
+def logout() -> None:
+    _clear_session()
+
+
+def change_password(username: str, current_password: str, new_password: str) -> LoginResult:
+    """Ganti password pengguna yang terautentikasi."""
+    if len(new_password) < 8:
+        return LoginResult(False, "Password baru minimal 8 karakter.")
+    result = authenticate(username, current_password)
+    if not result.success:
+        return result
+    now = _timestamp(_now())
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE users SET password_hash = ?, updated_at = ? WHERE username = ?",
+            (PASSWORD_HASHER.hash(new_password), now, username),
+        )
+        connection.execute(
+            "INSERT INTO audit_log (username, event_type, created_at) VALUES (?, ?, ?)",
+            (username, "password_changed", now),
+        )
+    return LoginResult(True, "Password berhasil diubah.")
+
+
+if st is not None:
+    @st.fragment(run_every="15s")
+    def monitor_session() -> None:
+        """Periksa timeout tanpa memperpanjang waktu aktivitas."""
+        if not is_logged_in(touch=False):
+            st.rerun(scope="app")
 
 
 def render_login_page() -> None:
@@ -272,7 +331,7 @@ def render_login_page() -> None:
     with st.container(key="login_card"):
         with st.container():
             st.markdown("#### Masuk ke TitikRintis")
-            st.caption("Gunakan akun Administrator yang diberikan untuk lingkungan lokal.")
+            st.caption("Masuk dengan akun sesuai peran yang diberikan.")
             with st.form("login_page_form"):
                 username = st.text_input("Username", placeholder="Masukkan username")
                 password = st.text_input("Password", type="password", placeholder="Masukkan password")
@@ -302,9 +361,24 @@ def render_login_status() -> None:
     """Render status pengguna dan logout di sidebar setelah login."""
     if st is None:
         raise RuntimeError("Streamlit belum terpasang. Jalankan: pip install -r requirements.txt")
-    if not is_logged_in():
+    if not is_logged_in(touch=False):
         return
     st.sidebar.success(f"Masuk sebagai **{st.session_state.username}** · {st.session_state.role}")
     if st.sidebar.button("Logout", use_container_width=True):
-        _clear_session()
+        logout()
         st.rerun()
+    with st.sidebar.expander("Ganti password"):
+        with st.form("change_password", clear_on_submit=True):
+            current = st.text_input("Password saat ini", type="password")
+            new = st.text_input("Password baru", type="password")
+            confirm = st.text_input("Ulangi password baru", type="password")
+            submitted = st.form_submit_button("Simpan password")
+        if submitted and is_logged_in(touch=False):
+            if new != confirm:
+                st.error("Password baru dan konfirmasi tidak sama.")
+            else:
+                result = change_password(st.session_state.username, current, new)
+                if result.success:
+                    st.success(result.message)
+                else:
+                    st.error(result.message)

@@ -6,7 +6,7 @@ rekomendasi akan dihubungkan ke Gold pada progres berikutnya.
 
 import streamlit as st
 
-from auth import is_logged_in, render_login_page, render_login_status, require_admin
+from auth import ANALYSIS_ROLES, PAGE_ROLES, allowed_pages, is_logged_in, monitor_session, render_login_page, render_login_status, require_admin, require_role
 from data import get_application_status
 from wizard import render_wizard
 from kalkulator import render_kalkulator
@@ -127,6 +127,8 @@ if not is_logged_in():
     render_login_page()
     st.stop()
 
+monitor_session()
+
 PAGES = {
     "Beranda": "Mulai dari sini untuk memahami aplikasi.",
     "Wizard Rekomendasi": "Pilih wilayah, minat usaha, dan batas modal.",
@@ -156,14 +158,18 @@ st.sidebar.markdown(
 st.sidebar.divider()
 selected_page = st.sidebar.radio(
     "Navigasi",
-    list(PAGES),
+    allowed_pages(st.session_state.role),
     format_func=lambda page: f"{NAV_ICONS[page]}  {page}",
     label_visibility="collapsed",
+    key=f"navigation_{st.session_state.role}",
 )
 st.sidebar.divider()
 st.sidebar.caption("Progres 3 • Integrasi Gold")
 
 render_login_status()
+
+if not require_role(*PAGE_ROLES[selected_page]):
+    st.stop()
 
 if selected_page == "Beranda":
     st.markdown(
@@ -176,9 +182,12 @@ if selected_page == "Beranda":
         """,
         unsafe_allow_html=True,
     )
-    wilayah = render_wizard()
-    if wilayah is not None:
-        render_map_notice(wilayah)
+    if st.session_state.role in ANALYSIS_ROLES:
+        wilayah = render_wizard()
+        if wilayah is not None:
+            render_map_notice(wilayah)
+    else:
+        st.info("Sebagai Lembaga Pembiayaan, Anda dapat membuka rencana yang dibagikan kepada Anda ketika fitur tersebut tersedia.")
 else:
     st.markdown("<div class='section-label'>TitikRintis • Progres 3</div>", unsafe_allow_html=True)
     st.header(selected_page)
@@ -191,7 +200,16 @@ if selected_page == "Peta Peluang":
     render_map_notice()
 
 if selected_page == "Kalkulator Modal dan BEP":
-    render_kalkulator()
+    render_kalkulator(read_only=st.session_state.role == "Analis Dinas")
+
+if selected_page == "Rencana Usaha Saya":
+    role = st.session_state.role
+    messages = {
+        "Calon Pengusaha": "Anda hanya dapat mengakses rencana milik sendiri.",
+        "Pendamping UMKM": "Anda hanya dapat mengakses rencana yang dibagikan dan memberi catatan.",
+        "Lembaga Pembiayaan": "Anda hanya dapat mengakses rencana yang diajukan dan memberi status kelayakan.",
+    }
+    st.info(messages[role] + " Fitur penyimpanan dan berbagi rencana dijadwalkan pada progres berikutnya.")
 
 if selected_page == "Pipeline dan Kualitas Data":
     if require_admin():
