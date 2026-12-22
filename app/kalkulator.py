@@ -10,7 +10,7 @@ from finance_ui import UNITS, decimal, payback, rupiah
 from pipeline.gold.keuangan import FAKTOR_SKENARIO, bep, tiga_skenario
 
 
-def render_kalkulator():
+def render_kalkulator(read_only=False):
     st.info("Biaya berdasarkan acuan dan estimasi; penjualan dan laba merupakan simulasi. Perkiraan berbasis data, bukan jaminan keuntungan.")
     try:
         options = get_finance_candidates()
@@ -37,14 +37,17 @@ def render_kalkulator():
     with st.form(f"bep_form_{row['jenis_usaha']}_{row['h3_8']}"):
         a, b = st.columns(2)
         with a:
-            modal = st.number_input("Modal awal (Rp)", min_value=0.0, value=float(row["modal_awal"]), step=100000.0)
-            tetap = st.number_input("Biaya tetap per bulan (Rp)", min_value=0.0, value=float(row["biaya_tetap"]), step=100000.0)
-            q = st.number_input(f"Penjualan realistis ({unit}/bulan)", min_value=0.0, value=float(row["q_realistis"]), step=1.0)
+            modal = st.number_input("Modal awal (Rp)", min_value=0.0, value=float(row["modal_awal"]), step=100000.0, disabled=read_only)
+            tetap = st.number_input("Biaya tetap per bulan (Rp)", min_value=0.0, value=float(row["biaya_tetap"]), step=100000.0, disabled=read_only)
+            q = st.number_input(f"Penjualan realistis ({unit}/bulan)", min_value=0.0, value=float(row["q_realistis"]), step=1.0, disabled=read_only)
         with b:
-            harga = st.number_input(f"Harga jual per {unit} (Rp)", min_value=0.0, value=float(row["harga"]), step=100.0)
-            variabel = st.number_input(f"Biaya variabel per {unit} (Rp)", min_value=0.0, value=float(row["biaya_var"]), step=100.0)
-            st.caption("Ubah nilai acuan untuk mencoba kondisi usaha sendiri.")
-        st.form_submit_button("Hitung BEP", type="primary")
+            harga = st.number_input(f"Harga jual per {unit} (Rp)", min_value=0.0, value=float(row["harga"]), step=100.0, disabled=read_only)
+            variabel = st.number_input(f"Biaya variabel per {unit} (Rp)", min_value=0.0, value=float(row["biaya_var"]), step=100.0, disabled=read_only)
+            st.caption("Akses Analis Dinas: lihat nilai Gold." if read_only else "Ubah nilai acuan untuk mencoba kondisi usaha sendiri.")
+        st.form_submit_button("Hitung BEP", type="primary", disabled=read_only)
+
+    if read_only:
+        modal, tetap, q, harga, variabel = (float(row[k]) for k in ("modal_awal", "biaya_tetap", "q_realistis", "harga", "biaya_var"))
 
     inputs = dict(biaya_tetap=tetap, harga=harga, biaya_var=variabel, modal=modal, q=q)
     result = bep(**inputs)
