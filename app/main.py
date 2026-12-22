@@ -9,6 +9,7 @@ import streamlit as st
 from auth import is_logged_in, render_login_page, render_login_status, require_admin
 from data import get_application_status
 from wizard import render_wizard
+from kalkulator import render_kalkulator
 from peta import render_map_notice
 
 
@@ -160,7 +161,7 @@ selected_page = st.sidebar.radio(
     label_visibility="collapsed",
 )
 st.sidebar.divider()
-st.sidebar.caption("Progres 1 • Kerangka aplikasi")
+st.sidebar.caption("Progres 3 • Integrasi Gold")
 
 render_login_status()
 
@@ -179,7 +180,7 @@ if selected_page == "Beranda":
     if wilayah is not None:
         render_map_notice(wilayah)
 else:
-    st.markdown("<div class='section-label'>TitikRintis • Progres 1</div>", unsafe_allow_html=True)
+    st.markdown("<div class='section-label'>TitikRintis • Progres 3</div>", unsafe_allow_html=True)
     st.header(selected_page)
     st.write(PAGES[selected_page])
 
@@ -188,6 +189,9 @@ if selected_page == "Wizard Rekomendasi":
 
 if selected_page == "Peta Peluang":
     render_map_notice()
+
+if selected_page == "Kalkulator Modal dan BEP":
+    render_kalkulator()
 
 if selected_page == "Pipeline dan Kualitas Data":
     if require_admin():
