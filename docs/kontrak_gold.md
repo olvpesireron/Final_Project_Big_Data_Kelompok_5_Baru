@@ -1,12 +1,21 @@
 # Kontrak Gold
 
-Status: Progres 2 (P2) — integrasi Silver OSM ke Gold DuckDB
-berhasil melalui GitHub Actions. Menunggu review PR #36.
+Status: Progres 2 (P2), revisi 22 Desember 2026 — integrasi Silver OSM
+dan prototipe skor/BEP telah diuji lokal. GitHub Actions Silver Data Audit
+run #7 untuk commit `95ff5b9` berstatus success (bukti tangkapan layar).
+Review PR #36, persetujuan metode oleh dosen, dan serah terima artifact
+terbaru masih menunggu tindak lanjut.
 
-Data usaha dan wilayah sudah menggunakan output Silver dari R1.
-Referensi biaya masih menggunakan data demo. Skor peluang,
-data bangunan, jalan, dan proyeksi penjualan belum tersedia
-secara lengkap.
+Data usaha dan wilayah memakai Silver OSM dari R1. Referensi biaya
+12 jenis usaha menggunakan acuan daring dan estimasi terdokumentasi.
+Skor 0–100 merupakan prototipe OSM; estimasi Q, laba, dan balik modal
+adalah simulasi kapasitas. Bangunan, jalan dan transaksi POS belum tersedia.
+Jangan memperlakukan skor atau proyeksi sebagai hasil survei atau prediksi
+yang tervalidasi.
+
+Bagian kontrak tabel di bawah menjelaskan skema target. Bagian "Revisi
+P2 — integrasi Silver OSM dan prototipe skor" di akhir dokumen menjelaskan
+implementasi P2 yang benar-benar ada.
 
 Kontrak tabel tetap menjadi acuan integrasi R2 dan R3.
 Perubahan skema harus disetujui ketiga developer melalui
@@ -268,14 +277,14 @@ Dibaca wizard rekomendasi (R3).
 | kecamatan, kabupaten | string | lokasi sel |
 | jenis_usaha | string | jenis usaha yang direkomendasikan |
 | kategori_minat | string | kuliner / jasa / ritel |
-| skor | double | skor peluang (rumus mengikuti metode orisinal) |
-| n_pesaing_sekitar | long | pesaing jenis itu di sel dan tetangganya |
+| skor | double | skor peluang (P2: proksi aktivitas dan kompetisi OSM 0–100, prototipe belum disetujui) |
+| n_pesaing_sekitar | long | jumlah pesaing jenis itu dalam sel dan tetangga H3 k=1 yang tercakup Silver; non-aditif antar sel |
 | n_bangunan_sekitar | long | bangunan di sel dan tetangganya |
-| modal_awal | long | dari biaya_usaha.csv, sudah disesuaikan faktor kabupaten (rupiah) |
+| modal_awal | long | rupiah; P2: jumlah empat komponen modal dari CSV acuan Bandung, belum menerapkan faktor lintas kabupaten |
 | biaya_tetap | double | biaya tetap bulanan (rupiah) |
 | harga | double | harga jual rata-rata per unit |
 | biaya_var | double | biaya variabel per unit |
-| q_realistis | double | perkiraan penjualan per bulan (unit) |
+| q_realistis | double | perkiraan penjualan per bulan (unit per jenis); P2: skenario kapasitas, belum berbasis omzet POS |
 | bep_unit | double | titik impas (unit per bulan); NULL bila harga <= biaya_var |
 | laba_pesimis | double | laba bulanan dengan Q x 0,7 |
 | laba_realistis | double | laba bulanan dengan Q |
@@ -305,7 +314,9 @@ pada minimal satu ukuran.
 Hanya dibuat bila metode orisinal yang dipilih adalah skor multi-resolusi
 (R2.3a). Grain: (tingkat, kode_wilayah, jenis_usaha) dengan tingkat =
 h3_6 atau kabupaten, kolom skor dan n_sel. Kolom final menunggu keputusan
-metode.
+metode. Tabel ini belum dibentuk pada P2; draf ide invensi W1 mengusulkan
+komponen aditif untuk perhitungan skor saat kueri. Skema akhir harus direview
+bersama, bukan dianggap sudah disetujui.
 
 ## gold_sensitivitas
 
@@ -360,7 +371,7 @@ Cek konsistensi: loaded_at berubah setiap Gold dimuat ulang.
 
 ## Hal yang masih perlu diputuskan
 
-- Metode orisinal (R2.3 a/b/c): diajukan ke dosen pada Progres 1.
+- Metode orisinal: usulan W1 adalah R2.3(a) multi-resolusi, dengan unsur (c) sebagai klaim turunan. Status persetujuan dosen belum dikonfirmasi.
 - gold_titik_pesaing: boleh atau tidak (dosen).
 - Pemetaan kategori_minat: disetujui R3.
 - Nama kanonik jenis usaha ("Konter pulsa dan aksesori" vs "... HP") dan
@@ -369,71 +380,167 @@ Cek konsistensi: loaded_at berubah setiap Gold dimuat ulang.
 ## Revisi P2 — demo awal (arsip, usulan belum disetujui)
 Generator `python -m pipeline.gold.ke_duckdb` membaca biaya_usaha_demo.csv dan membuat gold.duckdb. Tabel demo_info menandai simulasi. Tersedia gold_sel_h3, gold_rekomendasi, gold_cube_peluang, gold_rollup_wilayah. Tiga sel H3 valid di sekitar Bandung, nama kecamatan fiktif, angka bangunan/pesaing/penjualan simulasi. Skor sementara bangunan/(1+pesaing), ukuran sekitar hanya sel sendiri, bukan metode HKI final. Q adalah asumsi. Nama konter mengikuti config Week 1 (tanpa HP); issue #26 perlu diselaraskan. Tabel produk, jalan, batas, titik pesaing, metadata dan kualitas belum disediakan. Aplikasi harus menampilkan label simulasi dan tidak mengklaim hasil sebagai rekomendasi nyata. Generator menolak menimpa database yang sudah ada. Uji read-only dilakukan saat generator dijalankan. SQL demo bukan pengganti pipeline Spark #26.
 
-## Revisi P2 — integrasi Silver OSM (menunggu review PR #36)
+## Revisi P2 — integrasi Silver OSM dan prototipe skor (22 Desember 2026)
 
-Generator `pipeline/gold/ke_duckdb_silver.py` menggunakan output Parquet
-Silver dari R1. Workflow `.github/workflows/dev2-silver.yml` mengunduh
-Silver dari Google Drive, melakukan audit, membangun Gold DuckDB,
-dan mengunggah hasil sebagai artifact GitHub Actions.
+### 1. Sumber, generator, dan versi
 
-Database untuk integrasi R3: `gold_silver.duckdb`, dari artifact
-`gold-duckdb-silver.zip`. Database demo awal tetap tersedia sebagai fixture
-pengujian, bukan sumber utama integrasi P2.
+- Branch pengembangan: `feature/r2-gold-p2`; PR #36 masih menunggu review.
+- Commit revisi biaya: `d3e4921`. Commit prototipe skor dan skenario: `95ff5b9`.
+- Script aktif: `pipeline/gold/ke_duckdb_silver.py`.
+- Workflow `.github/workflows/dev2-silver.yml` mengunduh Parquet Silver R1,
+  membentuk DuckDB dan mengunggah artifact `gold-duckdb-silver`.
+- Run #7 (commit `95ff5b9`) terlihat hijau/success. Pemeriksaan log ranah
+  GitHub dan unduhan artifact terbaru menjadi langkah serah terima; angka
+  hasil rinci di bawah berasal dari pengujian lokal snapshot Silver P2.
+- `data/referensi/biaya_usaha_demo.csv` adalah masukan default generator P2.
+  File `data/referensi/biaya_usaha.csv` adalah nama referensi yang diminta
+  soal; sinkronkan dengan versi CSV revisi yang sama sebelum review PR.
+  Pertahankan nama demo untuk kompatibilitas workflow yang sudah berjalan.
+  Migrasi ke satu file kanonik dilakukan setelah kesepakatan tim.
+- Referensi biaya revisi berisi 12 jenis usaha × 11 komponen (132 baris);
+  setiap baris punya tautan sumber dan keterangan acuan, contoh, atau
+  asumsi. Sebanyak 59 nominal berubah dari versi demo sebelumnya.
+  Angka belum menjadi hasil survei langsung atau validasi harga aktual
+  untuk semua usaha, dan faktor wilayah selain Kota Bandung belum tersedia.
 
-### Hasil validasi P2
+### 2. Tabel yang tersedia saat ini
 
-| Pemeriksaan | Hasil |
+| Tabel | Status P2 revisi |
+|---|---|
+| `demo_info` | Flag simulasi dan catatan sumber/keterbatasan |
+| `gold_sel_h3` | 184 sel H3 asli, koordinat dan wilayah; bangunan/jalan NULL |
+| `gold_rekomendasi` | 2.208 kandidat, skor, pesaing sekitar, biaya, Q simulasi, BEP, laba/3 skenario |
+| `gold_cube_peluang` | Agregasi pesaing OSM per kabupaten dan jenis; POS/bangunan NULL |
+| `gold_rollup_wilayah` | Agregasi pesaing per tingkat administratif dan jenis; POS/bangunan NULL |
+
+Lima tabel tersebut memiliki nama, urutan, dan tipe kolom yang sama
+dengan Gold Silver sebelumnya. Tabel target lain (antara lain jalan,
+batas wilayah, aturan produk, skor wilayah multi-resolusi, sensitivitas,
+metadata, kualitas data dan titik pesaing) tidak dibentuk oleh generator
+P2 ini. Penambahan tabel tetap melalui review kontrak.
+
+### 3. Skor peluang sementara
+
+Cakupan adalah sel H3 resolusi 8 Kota Bandung yang tersedia pada Silver.
+Untuk setiap sel `i` dan jenis usaha `j`:
+
+- `N(i)` = `grid_disk(i, 1)` yang diiris dengan himpunan sel Silver.
+- `A(i)` = rata-rata jumlah semua usaha OSM per sel dalam `N(i)`.
+- `C(i,j)` = rata-rata jumlah usaha OSM jenis `j` per sel dalam `N(i)`.
+- `M` = maksimum `ln(1 + A(i))` atas seluruh sel dalam snapshot.
+- Jika `M > 0`, skor = `100 × ln(1 + A(i)) / M / (1 + C(i,j))`;
+  jika `M = 0`, skor = 0.
+
+Skor berada dalam rentang 0–100. Aktivitas OSM merupakan proksi aktivitas
+komersial terpetakan, bukan jumlah penduduk, pembeli atau omzet. Tetangga
+di luar cakupan tidak dianggap sebagai lokasi dengan nol usaha.
+Rumus sementara belum memasukkan bangunan, akses jalan, bobot jarak, POS
+atau kueri skor antar resolusi. Dokumen teknis lebih lengkap:
+[`hki/prototipe_skor_p2.md`](hki/prototipe_skor_p2.md).
+
+**Peringatan aditivitas:** `n_pesaing_sekitar` sekarang mencakup sel dan
+tetangga (sesuai target kontrak), bukan hanya sel sendiri seperti versi
+sebelumnya. Jangan menjumlahkannya lintas sel. Cube dan rollup menggunakan
+fakta jumlah pesaing per sel sendiri sehingga setiap usaha dihitung
+tepat satu kali. Ini menjaga total OSM 3.127.
+
+### 4. Proyeksi penjualan dan model keuangan
+
+Q realistis adalah simulasi, bukan prediksi berdasarkan omzet per jam.
+Asumsi: 26 hari operasi/bulan dan utilisasi skenario 40%–100% mengacu ke
+skor. Formula `Q = round(kapasitas_harian × 26 × (0,4 + 0,6 × skor/100))`.
+Jika aktivitas OSM di lingkungan sel tercatat nol, Q pada skenario ini
+diatur nol (bukan klaim permintaan aktual nol).
+
+Kapasitas dan unit yang dipakai, sejalan dengan produk contoh pada CSV:
+
+| Jenis usaha | Kapasitas harian skenario | Unit harga/HPP dan Q |
+|---|---:|---|
+| Warung makan | 60 | porsi |
+| Kedai kopi | 40 | gelas |
+| Toko kelontong | 30 | kg beras |
+| Laundry | 40 | kg cucian |
+| Bengkel motor | 8 | servis + oli |
+| Konter pulsa dan aksesori | 30 | transaksi pulsa nominal Rp25.000 |
+| Fotokopi dan percetakan | 500 | lembar A4 |
+| Pangkas rambut | 15 | layanan potong rambut |
+| Toko roti dan kue | 75 | pcs roti |
+| Katering | 60 | porsi |
+| Toko bangunan | 10 | sak semen 50 kg |
+| Toko pakaian | 6 | pcs pakaian |
+
+Semua kapasitas merupakan asumsi acuan skenario yang perlu diuji, bukan
+angka hasil survei. Unit produk contoh tidak mewakili seluruh bauran
+produk usaha. Jangan menjumlahkan Q antarjenis yang satuannya berbeda.
+
+Fungsi `pipeline/gold/keuangan.py` dipakai kembali untuk tiga skenario:
+pesimis (Q × 0,7), realistis (Q), optimis (Q × 1,2).
+BEP unit per bulan = biaya tetap / (harga − biaya variabel).
+Laba bulanan = (harga − biaya variabel) × Q skenario − biaya tetap.
+Lama balik modal (bulan) = modal awal / laba positif; jika laba ≤ 0,
+simpan NULL dan tampilkan "belum balik modal". Jangan menaikkan Q secara
+artifisial agar selalu mencapai BEP. Nilai proyeksi bukan omzet aktual
+dan tidak dimasukkan ke `omzet` atau `n_trx` pada cube/rollup.
+
+### 5. Validasi snapshot P2
+
+| Pemeriksaan | Hasil uji lokal |
 |---|---:|
-| File Parquet Silver yang diaudit | 15 |
+| File Parquet Silver yang diaudit sebelumnya | 15 |
 | Sel H3 resolusi 8 unik | 184 |
-| Kategori usaha | 12 |
+| Jenis usaha | 12 |
 | Tempat usaha OSM | 3.127 |
-| Baris rekomendasi | 2.208 |
-| Total pesaing pada cube | 3.127 |
-| Total pesaing pada rollup | 3.127 |
+| Kandidat rekomendasi unik | 2.208 |
+| Total pesaing pada cube (gid=7) | 3.127 |
+| Total pesaing pada rollup (gid=7, jenis_usaha NULL) | 3.127 |
+| Skor, Q simulasi, BEP, laba realistis terisi | 2.208 masing-masing |
+| Balik modal realistis terisi (laba positif) | 331 |
+| Balik modal realistis NULL (laba tidak positif) | 1.877 |
 
-GitHub Actions berhasil menjalankan validasi dengan keluaran
-`SILVER GOLD VALIDATION SUCCESS`. Jumlah baris rekomendasi adalah
-184 sel x 12 jenis usaha, bukan jumlah usaha aktual atau rekomendasi
-yang sudah memiliki skor tervalidasi.
+Generator memeriksa konsistensi agregat res8/res6, jumlah dan keunikan
+pasangan H3/jenis, nilai skor, BEP, laba tiga skenario, NULL jika belum
+balik modal, serta NULL untuk data sumber yang tidak tersedia. File
+divalidasi ulang dalam mode read-only sebelum diterbitkan. Uji lokal
+menghasilkan `SILVER GOLD VALIDATION SUCCESS`.
+Skema lima tabel juga dibandingkan dengan database versi sebelumnya.
 
-### Status ketersediaan data
+Hasil tersebut membuktikan integritas snapshot dan rumus, **bukan**
+kualitas prediksi atau keunggulan metode terhadap baseline. Total
+2.208 adalah ruang kandidat (184 × 12), bukan jumlah usaha aktual.
 
-- Data usaha dan wilayah berasal dari pipeline Silver OSM R1.
-- Referensi biaya masih menggunakan `data/referensi/biaya_usaha_demo.csv`
-  dan belum merupakan referensi biaya aktual yang tervalidasi.
-- Skor peluang, data bangunan, jalan, transaksi dan proyeksi penjualan
-  belum tersedia secara lengkap. Nilai yang belum tersedia harus
-  diperlakukan sebagai NULL, bukan nol atau hasil observasi nyata.
-- Skema dan aturan agregasi pada bagian sebelumnya tetap menjadi target
-  kontrak. Keberadaan seluruh tabel dan kolom target belum dikonfirmasi
-  untuk database P2 ini. Pemeriksaan ukuran bangunan dan transaksi
-  dilakukan setelah sumber datanya tersedia.
-- Nama kategori konter pada Silver adalah `Konter pulsa dan aksesori HP`;
-  penyelarasan dengan nama kanonik di config.py tetap perlu disepakati.
+### 6. Panduan integrasi R3 (saat artifact diserahkan)
 
-### Panduan integrasi R3
-
-Gunakan `gold_silver.duckdb` sebagai pengganti database demo awal dan
-buka dengan mode read-only:
+Unduh artifact dari run workflow terbaru, ekstrak dan buka secara read-only:
 
 ```python
 import duckdb
-
 con = duckdb.connect("gold_silver.duckdb", read_only=True)
 ```
 
-Sesuaikan path dengan lokasi file di aplikasi. Gunakan `gold_sel_h3`
-untuk sel peta, `gold_rekomendasi` untuk kandidat usaha, serta
-`gold_cube_peluang` dan `gold_rollup_wilayah` untuk agregasi.
-Aplikasi harus menangani NULL dan menampilkan keterangan bahwa biaya
-masih demo. Jangan mengklaim skor, proyeksi laba, atau rekomendasi
-sebagai hasil tervalidasi jika input yang dibutuhkan belum tersedia.
+- Peta sel: `gold_sel_h3`; peta skor per usaha dan wizard: `gold_rekomendasi`.
+- Filter modal menggunakan `modal_awal <= modal_maksimum`; filter minat
+  dan wilayah sebelum memilih kandidat, urutkan skor menurun dengan
+  tie-break `h3_8, jenis_usaha` agar hasil stabil.
+- Gunakan `gold_cube_peluang`/`gold_rollup_wilayah` untuk agregat pesaing.
+  Jangan menjumlahkan `n_pesaing_sekitar` dari tabel rekomendasi.
+- Baca `demo_info`; tampilkan label "Skor prototipe berbasis OSM" dan
+  "Estimasi penjualan dan laba (simulasi)", serta unit sesuai jenis.
+- Tangani NULL sebagai belum tersedia; untuk lama balik modal NULL
+  dengan laba tidak positif tampilkan "belum balik modal".
+- Atribusi data peta/usaha: © OpenStreetMap contributors.
+- File terbaru belum diserahkan menurut status percakapan saat revisi;
+  verifikasi artifact terbaru sebelum handoff.
 
-### Pekerjaan lanjutan
+### 7. Pekerjaan lanjutan dan keputusan
 
-- Validasi sumber referensi biaya usaha (#27).
-- Lengkapi data bangunan, jalan, transaksi dan proyeksi penjualan.
-- Finalisasi metode skor peluang dan validasi terhadap baseline.
-- Verifikasi kesesuaian seluruh skema Gold dengan kebutuhan R3.
-- Review PR #36 bersama tim sebelum merge ke develop.
+- Review dan rapikan CSV acuan/estimasi; survei nominal aktual yang perlu
+  divalidasi, samakan nama kanonik referensi dalam PR.
+- Persetujuan dosen atas opsi R2.3(a) dan unsur (c) tetap belum diperoleh.
+  Prototipe saat ini belum menyelesaikan metode multi-resolusi penuh.
+- Lengkapi bangunan, jalan, POS dan FP-Growth bersama R1; ganti Q simulasi
+  dengan estimasi berbasis data POS saat tersedia.
+- Implementasikan ringkasan aditif res6/kabupaten, sensitivitas, evaluasi
+  metode vs baseline (pengulangan tiga kali), metadata dan uji lengkap
+  sesuai kontrak serta jadwal progres berikutnya.
+- Review PR #36 oleh tim; jangan menandai persetujuan atau merge selesai
+  sebelum benar-benar dilakukan.
