@@ -105,7 +105,7 @@ def rekomendasi(modal, minat, wilayah):
         AND LOWER(TRIM(kategori_minat)) = ?
         AND kabupaten = ?
         ORDER BY skor DESC NULLS LAST,
-                 modal_awal ASC,
+                 CASE WHEN skor IS NULL THEN modal_awal END ASC,
                  h3_8 ASC,
                  jenis_usaha ASC
         LIMIT 5
@@ -127,4 +127,15 @@ def get_wizard_options():
         FROM gold_rekomendasi
         WHERE TRIM(kabupaten) <> '' AND TRIM(kategori_minat) <> ''
         ORDER BY kabupaten, kategori_minat
+    """)
+
+
+def get_finance_candidates():
+    return query_data("""
+        SELECT jenis_usaha, kabupaten, kecamatan, h3_8, skor,
+               modal_awal, biaya_tetap, harga, biaya_var, q_realistis
+        FROM gold_rekomendasi
+        WHERE modal_awal IS NOT NULL AND biaya_tetap IS NOT NULL
+          AND harga IS NOT NULL AND biaya_var IS NOT NULL AND q_realistis IS NOT NULL
+        ORDER BY jenis_usaha, skor DESC NULLS LAST, h3_8
     """)
