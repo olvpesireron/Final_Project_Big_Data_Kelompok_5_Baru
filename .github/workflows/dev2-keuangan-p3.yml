@@ -1,0 +1,80 @@
+name: Dev 2 - P3 Keuangan dan Sensitivitas
+
+on:
+  push:
+    branches:
+      - feature/r2-keuangan-p3
+  pull_request:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  test-keuangan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: python -m pip install pytest duckdb
+
+      - name: Test P2 and P3 finance
+        run: python -m pytest tests/test_keuangan.py tests/test_keuangan_p3.py -q
+
+  build-gold-keuangan:
+    if: github.event_name != 'pull_request'
+    needs: test-keuangan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install DuckDB
+        run: python -m pip install duckdb
+
+      - name: Download validated Gold P2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p data/gold
+
+          RUN_ID=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs?branch=feature%2Fr2-gold-p2&status=success&per_page=100" \
+            --jq '.workflow_runs[] | select(.name == "Dev 2 - Silver Data Audit" and .run_number == 7 and (.head_sha | startswith("95ff5b9"))) | .id')
+
+          test -n "$RUN_ID"
+
+          gh run download "$RUN_ID" \
+            --name gold-duckdb-silver \
+            --dir data/gold
+
+          test -f data/gold/gold_silver.duckdb
+
+      - name: Build and validate sensitivity table
+        run: |
+          python -m pipeline.gold.sensitivitas_gold \
+            --input data/gold/gold_silver.duckdb \
+            --biaya data/referensi/biaya_usaha_demo.csv \
+            --output data/gold/gold_p3_keuangan.duckdb
+
+      - name: Upload Gold P3 finance
+        uses: actions/upload-artifact@v4
+        with:
+          name: gold-p3-keuangan
+          path: data/gold/gold_p3_keuangan.duckdb
+          if-no-files-found: error
