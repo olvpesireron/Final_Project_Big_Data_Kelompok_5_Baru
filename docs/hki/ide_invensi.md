@@ -8,7 +8,7 @@
 | Status | Draf Progres 1 (Rabu, 9 Desember 2026), tag `progress-W1` |
 | Pemilik dokumen | Developer 2 – Geo & Business Analytics Engineer (R2.3) |
 | Metode yang diusulkan | **R2.3(a) Skor peluang multi-resolusi**, dengan unsur R2.3(c) sebagai klaim turunan |
-| Persetujuan dosen | ☐ belum (diajukan pada Progres 1) |
+| Persetujuan dosen | ✅ Disetujui oleh Pak Bakti Siregar pada 23 Desember 2026 melalui WhatsApp untuk dilanjutkan. |
 | Nama aplikasi | `<isi nama aplikasi>` |
 
 ---
