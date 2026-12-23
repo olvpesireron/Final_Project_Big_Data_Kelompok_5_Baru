@@ -251,3 +251,41 @@ Setelah selesai, buat tag Git `progress-W1` dan unggah laporan progres satu hala
 - Jangan mengunduh tile OSM massal untuk peta offline.
 - Jangan mempublikasikan ide HKI sebelum mendapat persetujuan dosen.
 - Release `v1.0.0` harus berisi paket Windows dan satu OS lain, data demo, lisensi, atribusi OSM, catatan rilis, serta checksum SHA-256.
+
+## Release v0.1.0 — Windows Portable
+
+TitikRintis tersedia dalam bentuk aplikasi portable untuk Windows yang dirancang agar dapat dijalankan tanpa instalasi Python maupun Apache Spark.
+
+### Cara Menjalankan Aplikasi
+
+1. Unduh `TitikRintis-v0.1.0-Windows.zip` melalui halaman GitHub Releases setelah paket diterbitkan.
+2. Ekstrak seluruh isi file ZIP.
+3. Buka folder `TitikRintis`.
+4. Jalankan `TitikRintis.exe`.
+5. Tunggu hingga browser membuka aplikasi pada `http://127.0.0.1:8502`.
+6. Lakukan konfigurasi akun administrator pada penggunaan pertama.
+
+### Peringatan Keamanan Windows
+
+Aplikasi belum memiliki tanda tangan digital. Apabila Windows SmartScreen menampilkan peringatan, pastikan paket berasal dari repositori resmi dan checksum SHA-256 sesuai. Setelah diverifikasi, pilih **More info**, kemudian **Run anyway** apabila opsi tersebut tersedia.
+
+### Penggunaan Offline
+
+Aplikasi mendukung akses database Gold lokal, autentikasi SQLite, wizard rekomendasi, dan visualisasi sel H3 tanpa koneksi internet.
+
+### Cara Build
+
+```powershell
+python -m pip install -r requirements-app.txt
+python -m PyInstaller --noconfirm --clean --distpath release_build --workpath build_temp app.spec
+python packaging/zip_dist.py
+```
+
+Hasil packaging tersedia pada folder `release/`, berupa file ZIP dan `SHA256SUMS.txt`.
+
+### Keterbatasan
+
+- Pengujian paket portable telah dilakukan pada laptop pengembang. Pengujian pada Windows tanpa instalasi Python masih perlu dikonfirmasi.
+- Perhitungan BEP menunggu kelengkapan data keuangan Gold.
+- Visualisasi batas kecamatan dan titik pesaing menunggu ketersediaan data Gold.
+- Permintaan ubin eksternal pada mode offline belum diverifikasi sepenuhnya.
