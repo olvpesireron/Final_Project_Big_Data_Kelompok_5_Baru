@@ -35,3 +35,8 @@ data/silver/
 data/gold/
 *.duckdb
 *.db
+
+# PyInstaller build artifacts
+/build_temp/
+/release_build/
+/release/

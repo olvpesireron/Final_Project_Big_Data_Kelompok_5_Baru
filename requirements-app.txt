@@ -1,0 +1,9 @@
+streamlit>=1.40,<2
+duckdb>=2.0
+pandas
+h3>=4
+folium
+streamlit-folium
+pydeck
+argon2-cffi>=25.1
+pyinstaller
