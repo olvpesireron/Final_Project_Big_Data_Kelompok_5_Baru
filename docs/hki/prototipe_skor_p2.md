@@ -11,7 +11,7 @@
 | Branch / PR | `feature/r2-gold-p2` / #36 (menunggu review) |
 | Commit prototipe | `95ff5b9` |
 | Usulan awal metode | R2.3(a) skor peluang multi-resolusi; unsur R2.3(c) sebagai klaim turunan |
-| Persetujuan dosen | Belum dikonfirmasi |
+| Persetujuan dosen | Disetujui pada 23 Desember 2026 untuk melanjutkan pengembangan metode R2.3(a). |
 | Tahap | Prototipe H3 resolusi 8 dan validasi integritas OSM |
 
 ## 1. Tujuan dan ruang lingkup
