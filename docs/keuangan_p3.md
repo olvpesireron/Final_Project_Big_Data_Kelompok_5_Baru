@@ -100,13 +100,7 @@ python -m pipeline.gold.sensitivitas_gold \
     --output data/gold/gold_p3_keuangan.duckdb
 ```
 
-Workflow `.github/workflows/dev2-keuangan-p3.yml` menjalankan tes pada
-push ke branch `feature/r2-keuangan-p3` dan pull request ke develop.
-Pada push, workflow juga menghasilkan artifact `gold-p3-keuangan`
-dengan menggunakan pipeline Silver P2 yang telah tersedia.
-Workflow mengandalkan secret `SILVER_DRIVE_URL` dan snapshot P2 yang
-sudah digunakan workflow sebelumnya. Jika Silver berubah, sesuaikan
-pipeline input dan referensi biaya dengan tim, jangan memaksa total lama.
+Workflow `.github/workflows/dev2-keuangan-p3.yml` menggunakan artifact Gold P2 yang telah divalidasi. GitHub Actions run #2 berhasil dalam 50 detik dan menghasilkan artifact `gold-p3-keuangan` tanpa mengunduh ulang seluruh Silver.
 
 Gunakan mode read-only di R3:
 
@@ -118,7 +112,4 @@ WHERE jenis_usaha = ? AND kabupaten = ?
 ORDER BY variabel, perubahan_persen;
 ```
 
-Status: tes lokal lulus, menunggu commit dan validasi GitHub Actions
-pada repo aktual, serta review kontrak dan integrasi aplikasi R3.
-FP-Growth, pengembangan skor multi-resolusi dan integrasi POS tidak
-termasuk ruang lingkup issue #45 dan #46 ini.
+Status: tes lokal dan GitHub Actions berhasil. Gold P3 tersedia untuk integrasi R3. Review dan merge PR masih menunggu tim.
