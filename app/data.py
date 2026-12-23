@@ -10,11 +10,14 @@ except ModuleNotFoundError:
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DB_PATH = BASE_DIR / "dist" / "gold_silver.duckdb"
+DB_PATH = BASE_DIR / "dist" / "gold_p3_keuangan.duckdb"
+LEGACY_DB_PATH = BASE_DIR / "dist" / "gold_silver.duckdb"
 
 
 def get_db_path():
     if not DB_PATH.is_file():
+        if DB_PATH.name == "gold_p3_keuangan.duckdb" and LEGACY_DB_PATH.is_file():
+            return LEGACY_DB_PATH
         raise FileNotFoundError(
             f"Database tidak ditemukan: {DB_PATH}"
         )
@@ -38,7 +41,7 @@ def get_application_status():
         with get_connection() as conn:
             tables = conn.execute("SHOW TABLES").fetchall()
 
-        return f"Database Gold terhubung. {len(tables)} tabel tersedia."
+        return f"Database Gold terhubung: {get_db_path().name}. {len(tables)} tabel tersedia."
 
     except Exception as e:
         return f"Koneksi database gagal: {e}"
@@ -55,9 +58,9 @@ def get_data_version():
             ).fetchone()[0]
 
             if version is not None:
-                return str(version)
+                return f"{db_path}:{version}:{db_path.stat().st_mtime_ns}"
 
-    return str(db_path.stat().st_mtime_ns)
+    return f"{db_path}:{db_path.stat().st_mtime_ns}"
 
 @st.cache_data(show_spinner=False)
 def _cached_query(db_path, version, sql, params):
@@ -139,3 +142,18 @@ def get_finance_candidates():
           AND harga IS NOT NULL AND biaya_var IS NOT NULL AND q_realistis IS NOT NULL
         ORDER BY jenis_usaha, skor DESC NULLS LAST, h3_8
     """)
+
+
+def get_sensitivity(jenis_usaha, kabupaten):
+    """Sensitivitas Gold untuk baseline median kandidat per jenis/wilayah."""
+    with get_connection() as conn:
+        if ("gold_sensitivitas",) not in conn.execute("SHOW TABLES").fetchall():
+            return None
+    return query_data("""
+        SELECT variabel, perubahan_persen, laba_baseline, laba_realistis,
+               balik_modal_baseline, balik_modal_realistis, delta_laba,
+               q_baseline, q_skenario, bep_unit, catatan
+        FROM gold_sensitivitas
+        WHERE jenis_usaha = ? AND kabupaten = ?
+        ORDER BY variabel, perubahan_persen
+    """, [jenis_usaha, kabupaten])

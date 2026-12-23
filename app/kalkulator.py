@@ -5,9 +5,39 @@ from math import ceil
 import pandas as pd
 import streamlit as st
 
-from data import get_finance_candidates
+from data import get_finance_candidates, get_sensitivity
 from finance_ui import UNITS, decimal, payback, rupiah
 from pipeline.gold.keuangan import FAKTOR_SKENARIO, bep, tiga_skenario
+
+
+def render_sensitivity(row, unit):
+    st.subheader("Analisis sensitivitas ±10%")
+    st.caption("Simulasi Gold berdasarkan median penjualan kandidat sejenis di wilayah ini. Satu faktor diubah setiap baris, faktor lain tetap. Tabel acuan ini tidak mengikuti perubahan input kalkulator.")
+    try:
+        data = get_sensitivity(row["jenis_usaha"], row["kabupaten"])
+    except Exception as exc:
+        st.warning(f"Analisis sensitivitas belum bisa dibaca: {exc}")
+        return
+    if data is None or data.empty:
+        st.info("Analisis sensitivitas belum tersedia untuk kandidat ini. Gunakan Gold P3 terbaru.")
+        return
+
+    names = {"harga": "Harga jual", "penjualan": "Volume penjualan",
+             "sewa": "Biaya sewa", "biaya_var": "Biaya variabel"}
+    first = data.iloc[0]
+    st.write(f"**Acuan:** {decimal(first['q_baseline'])} {unit}/bulan · Laba {rupiah(first['laba_baseline'])} · {payback(first['balik_modal_baseline'], first['laba_baseline'])}")
+    rows = []
+    for _, item in data.iterrows():
+        rows.append({
+            "Faktor": names.get(item["variabel"], item["variabel"]),
+            "Perubahan": f"{item['perubahan_persen']:+d}%",
+            "Laba/bulan": rupiah(item["laba_realistis"]),
+            "Perubahan laba": rupiah(item["delta_laba"]),
+            "BEP/bulan": decimal(item["bep_unit"]),
+            "Balik modal": payback(item["balik_modal_realistis"], item["laba_realistis"]),
+            "Keterangan": item["catatan"],
+        })
+    st.dataframe(pd.DataFrame(rows), hide_index=True)
 
 
 def render_kalkulator(read_only=False):
@@ -53,6 +83,7 @@ def render_kalkulator(read_only=False):
     result = bep(**inputs)
     if result["bep_unit"] is None:
         st.error("Harga jual harus lebih besar dari biaya variabel per unit agar titik impas dapat dihitung.")
+        render_sensitivity(row, unit)
         return
 
     a, b, c = st.columns(3)
@@ -81,3 +112,4 @@ def render_kalkulator(read_only=False):
     })
     st.line_chart(chart, x="Penjualan per bulan", y=["Pendapatan (Rp)", "Total biaya (Rp)"])
     st.caption(f"Pada {decimal(boundary)} {unit}/bulan, pendapatan sama dengan total biaya. Di atas titik ini, laba operasional mulai positif.")
+    render_sensitivity(row, unit)
