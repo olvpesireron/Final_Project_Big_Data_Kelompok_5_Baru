@@ -3,6 +3,8 @@
 from html import escape
 
 import streamlit as st
+import socket
+from peta_offline import peta_offline
 
 try:
     import folium
@@ -12,8 +14,20 @@ except ModuleNotFoundError:
     folium = None
     h3 = None
     st_folium = None
+
 from data import get_h3_cells, get_wilayah
 from auth import ANALYSIS_ROLES, require_role, is_logged_in
+
+
+def is_online():
+    try:
+        with socket.create_connection(
+            ("tile.openstreetmap.org", 443),
+            timeout=2
+        ):
+            return True
+    except OSError:
+        return False
 
 
 @st.fragment
@@ -23,13 +37,6 @@ def render_map_notice(wilayah=None):
     is_logged_in()
     st.subheader("Peta Peluang Usaha")
 
-    if folium is None or h3 is None or st_folium is None:
-        st.info(
-            "Peta interaktif belum tersedia karena dependensi peta belum terpasang. "
-            "Login dan fitur lain tetap dapat digunakan."
-        )
-        return
-
     try:
         if wilayah is None:
             wilayah_list = get_wilayah()
@@ -38,13 +45,31 @@ def render_map_notice(wilayah=None):
                 return
             wilayah = st.selectbox("Pilih wilayah", wilayah_list)
 
-        background = st.radio("Latar peta", ["Satelit", "Jalan (OSM)"], horizontal=True)
-
         cells = get_h3_cells(wilayah)
 
         if cells.empty:
             st.warning("Data sel H3 belum tersedia.")
             return
+
+        mode = st.radio(
+            "Mode peta",
+            ["Otomatis", "Offline"],
+            horizontal=True
+        )
+
+        if mode == "Offline" or not is_online():
+            peta_offline(cells)
+            return
+
+        if folium is None or h3 is None or st_folium is None:
+            peta_offline(cells)
+            return
+
+        background = st.radio(
+            "Latar peta",
+            ["Satelit", "Jalan (OSM)"],
+            horizontal=True
+        )
 
         peta = folium.Map(tiles=None, control_scale=True)
         if background == "Satelit":
