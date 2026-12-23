@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
@@ -72,12 +73,14 @@ def _get_db_path(db_path: Optional[Path | str] = None) -> Path:
     return Path(configured_path) if configured_path else DEFAULT_DB_PATH
 
 
-def _connect(db_path: Optional[Path | str] = None) -> sqlite3.Connection:
+@contextmanager
+def _connect(db_path: Optional[Path | str] = None):
     path = _get_db_path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(path)
-    connection.row_factory = sqlite3.Row
-    return connection
+    with closing(sqlite3.connect(path)) as connection:
+        connection.row_factory = sqlite3.Row
+        with connection:
+            yield connection
 
 
 def init_auth_db(db_path: Optional[Path | str] = None) -> Path:

@@ -263,7 +263,7 @@ TitikRintis tersedia dalam bentuk aplikasi portable untuk Windows yang dirancang
 3. Buka folder `TitikRintis`.
 4. Jalankan `TitikRintis.exe`.
 5. Tunggu hingga browser membuka aplikasi pada `http://127.0.0.1:8502`.
-6. Lakukan konfigurasi akun administrator pada penggunaan pertama.
+6. Masuk dengan akun demo sesuai panduan login lima role, kemudian ganti password untuk penggunaan lokal.
 
 ### Peringatan Keamanan Windows
 
@@ -274,6 +274,10 @@ Aplikasi belum memiliki tanda tangan digital. Apabila Windows SmartScreen menamp
 Aplikasi mendukung akses database Gold lokal, autentikasi SQLite, wizard rekomendasi, dan visualisasi sel H3 tanpa koneksi internet.
 
 ### Cara Build
+
+Sebelum build W3, letakkan artefak terbaru `gold_p3_keuangan.duckdb`
+di folder `dist/`. Paket menyertakan database tersebut agar kalkulator
+dan tabel sensitivitas dapat digunakan secara offline.
 
 ```powershell
 python -m pip install -r requirements-app.txt
@@ -286,6 +290,6 @@ Hasil packaging tersedia pada folder `release/`, berupa file ZIP dan `SHA256SUMS
 ### Keterbatasan
 
 - Pengujian paket portable telah dilakukan pada laptop pengembang. Pengujian pada Windows tanpa instalasi Python masih perlu dikonfirmasi.
-- Perhitungan BEP menunggu kelengkapan data keuangan Gold.
+- Kalkulator BEP dan tabel sensitivitas tersedia dari Gold P3, dengan angka estimasi/simulasi.
 - Visualisasi batas kecamatan dan titik pesaing menunggu ketersediaan data Gold.
 - Permintaan ubin eksternal pada mode offline belum diverifikasi sepenuhnya.

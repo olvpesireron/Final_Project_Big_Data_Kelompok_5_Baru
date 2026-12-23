@@ -8,7 +8,7 @@ ROOT = Path(SPECPATH).resolve()
 datas = [
     (str(ROOT / "app"), "app"),
     (str(ROOT / "pipeline" / "gold" / "keuangan.py"), "pipeline/gold"),
-    (str(ROOT / "dist" / "gold_silver.duckdb"), "dist"),
+    (str(ROOT / "dist" / "gold_p3_keuangan.duckdb"), "dist"),
     (str(ROOT / ".streamlit" / "config.toml"), ".streamlit"),
 ]
 
