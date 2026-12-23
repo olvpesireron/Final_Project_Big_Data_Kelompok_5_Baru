@@ -535,8 +535,7 @@ con = duckdb.connect("gold_silver.duckdb", read_only=True)
 
 - Review dan rapikan CSV acuan/estimasi; survei nominal aktual yang perlu
   divalidasi, samakan nama kanonik referensi dalam PR.
-- Persetujuan dosen atas opsi R2.3(a) dan unsur (c) tetap belum diperoleh.
-  Prototipe saat ini belum menyelesaikan metode multi-resolusi penuh.
+- Persetujuan metode R2.3(a) dengan analisis sel tetangga telah diberikan oleh Pak Bakti Siregar pada 23 Desember 2026 melalui WhatsApp. Evaluasi terhadap baseline masih perlu dilakukan.
 - Lengkapi bangunan, jalan, POS dan FP-Growth bersama R1; ganti Q simulasi
   dengan estimasi berbasis data POS saat tersedia.
 - Implementasikan ringkasan aditif res6/kabupaten, sensitivitas, evaluasi
