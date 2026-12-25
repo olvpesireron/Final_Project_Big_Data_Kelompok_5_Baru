@@ -272,3 +272,26 @@ Pipeline berhasil:
 **Hasil akhir:** 5.000 transaksi berhasil direpresentasikan dalam
 4.900 kelompok agregasi dengan total omzet Rp211.493.000 dan
 tanpa kunci agregasi duplikat.
+
+---
+
+## Catatan Versi Dataset (25 Desember 2026)
+
+Dataset Bronze transaksi POS dan detail item transaksi
+diperbarui pada 25 Desember 2026 untuk kebutuhan
+pengujian Market Basket Analysis oleh Developer 2.
+
+Bukti dan hasil pemrosesan W3 yang tercantum dalam dokumen
+ini merupakan hasil dari snapshot dataset yang digunakan
+ketika W3 dijalankan.
+
+Pembaruan dataset Bronze tidak mengubah hasil streaming
+W3 yang sudah tersimpan, meliputi:
+- Landing transaksi POS W3.
+- Silver agregasi omzet.
+- Checkpoint streaming.
+- Log pemrosesan.
+
+Jika simulator W3 dijalankan kembali, simulator akan membaca
+dataset Bronze terbaru dan dapat menghasilkan snapshot
+yang berbeda dari hasil W3 sebelumnya.

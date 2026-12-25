@@ -60,3 +60,24 @@
 Data yang digunakan pada tahap ini merupakan pengujian awal dengan wilayah studi Lite, yaitu Kota Bandung. Jumlah data sintetis masih berupa data pengujian dan akan dikembangkan sesuai target pada tahap pengerjaan berikutnya.
 
 Data mentah berukuran besar tidak seluruhnya disimpan langsung di GitHub. Proses pembentukan data didokumentasikan melalui skrip ingest dan informasi hasil pengujian.
+
+---
+
+## Catatan Pembaruan Dataset (25 Desember 2026)
+
+Dataset transaksi POS dan detail item transaksi telah diperbarui
+pada 25 Desember 2026 untuk mendukung kebutuhan analisis
+Market Basket Analysis menggunakan FP-Growth.
+
+Statistik dataset terbaru:
+- Jumlah transaksi: 10.000 transaksi.
+- Jumlah detail item: 24.702 baris.
+- Periode transaksi: 26 November–25 Desember 2026.
+- Jumlah label data kotor: 93 baris.
+
+Angka 25.113 baris detail item pada bagian bukti pengujian
+sebelumnya tetap dipertahankan sebagai catatan historis
+dataset sebelum pembaruan.
+
+Dokumentasi dataset terbaru:
+- `docs/hasil_generator.md`
