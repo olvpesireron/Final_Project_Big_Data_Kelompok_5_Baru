@@ -1,0 +1,9 @@
+FROM spark:4.3.0-python3
+
+USER root
+
+RUN python3 -m pip install --no-cache-dir \
+    h3==4.5.1 \
+    shapely==2.1.2
+
+USER spark
