@@ -1,0 +1,42 @@
+name: Dev 2 - P4 Pengujian Gold
+
+on:
+  push:
+    branches:
+      - feature/r2-validasi-p4
+  pull_request:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-gold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies for Gold and the recommendation adapter
+        run: python -m pip install pytest "duckdb>=2.0,<3" "streamlit>=1.40,<2" pandas
+
+      - name: Run existing P2 and P3 finance tests
+        run: python -m pytest tests/test_keuangan.py tests/test_keuangan_p3.py -v --junitxml=reports/pytest-keuangan.xml
+
+      - name: Run W4 recommendation tests (issue 69)
+        run: python -m pytest tests/test_rekomendasi_p4.py -v --junitxml=reports/pytest-rekomendasi-p4.xml
+
+      - name: Upload pytest evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-gold-p4
+          path: reports/pytest-*.xml
+          if-no-files-found: warn
