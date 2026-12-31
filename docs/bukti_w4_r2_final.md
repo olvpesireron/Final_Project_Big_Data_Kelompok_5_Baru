@@ -74,11 +74,21 @@ review ini.
 - Bukti awal #69: run #1 commit bc14ec5, berhasil; 11 tes rekomendasi
   W4 lulus dalam 1,36 detik dan langkah regresi P2/P3 berhasil.
   Lihat `bukti_w4_r2.md` untuk bukti awal.
-- **Validasi CI gabungan:** menunggu PR terkait masuk ke develop,
-  sinkronisasi cabang finalisasi, serta eksekusi workflow terbaru.
-  Setelah selesai, catat tautan run, commit dan jumlah tes lulus aktual
-  di sini; jangan menyamakan hasil lokal dengan hasil CI.
-- #70: draf metode telah dilengkapi hasil baseline, contoh res6,
-  rujukan kode, dan keterbatasan; menunggu review tim.
-- Biaya, Q, laba dan produk adalah simulasi/estimasi; skor OSM adalah
-  proksi dan bukan bukti kelayakan bisnis.
+  
+### Validasi CI gabungan
+
+Status: SUCCESS.
+
+- Workflow: Dev 2 - P4 Pengujian Gold
+- Run: #4
+- Commit: 4a7c6f0
+- Tanggal: 31 Desember 2026
+- Durasi workflow: 46 detik
+- Regresi keuangan P2 dan P3: 35 passed
+- Pengujian rekomendasi W4: 11 passed
+- Pengujian skor, baseline, dan serah terima: 11 passed
+- Total pengujian CI: 57 passed, 0 failed, 0 skipped.
+- Pengujian lokal termasuk integrasi database: 58 passed.
+- Artifact: pytest-gold-p4
+
+Seluruh pengujian dalam workflow berhasil.
