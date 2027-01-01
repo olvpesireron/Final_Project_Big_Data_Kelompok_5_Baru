@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from data import get_finance_candidates, get_sensitivity
+from rencana import save_button
 from finance_ui import UNITS, decimal, payback, rupiah
 from pipeline.gold.keuangan import FAKTOR_SKENARIO, bep, tiga_skenario
 
@@ -93,6 +94,12 @@ def render_kalkulator(read_only=False):
 
     st.subheader("Perbandingan tiga skenario")
     scenarios = tiga_skenario(**inputs)
+    snapshot = dict(modal_awal=modal, biaya_tetap=tetap, q_realistis=q, harga=harga,
+                    biaya_var=variabel, bep_unit=result["bep_unit"], bep_rp=result["bep_rp"])
+    for scenario, numbers in scenarios.items():
+        snapshot[f"laba_{scenario}"] = numbers["laba"]
+        snapshot[f"balik_modal_{scenario}"] = numbers["balik_modal_bulan"]
+    save_button(row, "kalkulator", snapshot)
     for col, name in zip(st.columns(3), FAKTOR_SKENARIO):
         with col:
             with st.container(border=True):

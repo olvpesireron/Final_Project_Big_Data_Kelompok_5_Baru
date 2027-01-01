@@ -7,7 +7,8 @@ import pytest
 from app import data
 
 
-def test_gold_p3_handoff():
+def test_gold_p3_handoff(monkeypatch, tmp_path):
+    monkeypatch.setattr(data, "PRODUCT_DB_PATH", tmp_path / "tanpa_p4.duckdb")
     path = Path(__file__).resolve().parents[1] / "dist" / "gold_p3_keuangan.duckdb"
     if not path.is_file():
         pytest.skip("Artefak Gold P3 belum disalin ke dist")

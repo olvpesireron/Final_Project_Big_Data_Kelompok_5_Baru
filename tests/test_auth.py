@@ -30,6 +30,12 @@ def test_account_locks_after_five_failed_attempts(tmp_path: Path):
     result = authenticate(DEMO_ADMIN_USERNAME, "password-salah", database)
 
     assert result.success is False
-    assert str(LOCKOUT_MINUTES) in result.message
+    import sqlite3
+    from datetime import datetime, timezone, timedelta
+    with sqlite3.connect(database) as conn:
+        until = conn.execute("SELECT locked_until FROM users WHERE username = ?", (DEMO_ADMIN_USERNAME,)).fetchone()[0]
+    remaining = datetime.fromisoformat(until) - datetime.now(timezone.utc)
+    assert timedelta(minutes=LOCKOUT_MINUTES - 1) < remaining <= timedelta(minutes=LOCKOUT_MINUTES)
+    assert result.message == authenticate("akun-tidak-ada", "salah", database).message
     blocked = authenticate(DEMO_ADMIN_USERNAME, DEMO_ADMIN_PASSWORD, database)
     assert blocked.success is False

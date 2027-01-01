@@ -15,7 +15,9 @@ except ModuleNotFoundError:
     h3 = None
     st_folium = None
 
-from data import get_h3_cells, get_wilayah
+import pandas as pd
+from data import get_h3_cells, get_wilayah, get_business_types
+from finance_ui import decimal
 from auth import ANALYSIS_ROLES, require_role, is_logged_in
 
 
@@ -45,7 +47,17 @@ def render_map_notice(wilayah=None):
                 return
             wilayah = st.selectbox("Pilih wilayah", wilayah_list)
 
-        cells = get_h3_cells(wilayah)
+        kinds = get_business_types(wilayah)
+        if not kinds:
+            st.info("Belum ada jenis usaha untuk wilayah ini.")
+            return
+        jenis = st.selectbox("Skor peluang untuk usaha", kinds)
+        cells = get_h3_cells(wilayah, jenis)
+        st.caption("Skor prototipe OSM • 0–100, bukan peluang keberhasilan. Abu-abu: belum tersedia. Ungu: < 40 · Biru: 40–< 70 · Hijau: ≥ 70. Batas warna hanya untuk visualisasi.")
+        cells["label_skor"] = cells["skor"].map(decimal)
+        cells["warna_hex"] = cells["skor"].map(
+            lambda s: "#9CA3AF" if pd.isna(s) else "#138665" if s >= 70 else "#347ECB" if s >= 40 else "#9869CB"
+        )
 
         if cells.empty:
             st.warning("Data sel H3 belum tersedia.")
@@ -101,14 +113,16 @@ def render_map_notice(wilayah=None):
                 color="#78E6FF",
                 weight=2,
                 fill=True,
-                fill_color="#329AB5",
-                fill_opacity=0.22,
-                tooltip=kecamatan,
+                fill_color=row["warna_hex"],
+                fill_opacity=0.48,
+                tooltip=f"{kecamatan} · {escape(jenis)} · Skor {row['label_skor']}",
                 popup=folium.Popup(
                     f"""
                     <b>ID H3:</b> {cell_id}<br>
                     <b>Kecamatan:</b> {kecamatan}<br>
-                    <b>Kabupaten:</b> {kabupaten}
+                    <b>Kabupaten:</b> {kabupaten}<br>
+                    <b>Usaha:</b> {escape(jenis)}<br>
+                    <b>Skor:</b> {row['label_skor']}
                     """,
                     max_width=300
                 )
@@ -126,7 +140,7 @@ def render_map_notice(wilayah=None):
             returned_objects=[]
         )
 
-        st.caption("Garis biru menandai cakupan sel H3 dari Gold. Klik sel untuk melihat lokasinya. Latar peta memerlukan internet.")
+        st.caption("© OpenStreetMap contributors · Klik sel untuk melihat skor dan lokasi. Latar peta memerlukan internet.")
 
     except Exception as e:
         st.error(f"Gagal menampilkan peta: {e}")

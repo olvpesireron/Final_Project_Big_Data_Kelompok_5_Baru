@@ -149,8 +149,9 @@ def authenticate(username: str, password: str, db_path: Optional[Path | str] = N
 
         locked_until = datetime.fromisoformat(user["locked_until"]) if user["locked_until"] else None
         if locked_until and locked_until > now:
-            remaining = max(1, int((locked_until - now).total_seconds() // 60) + 1)
-            return LoginResult(False, f"Akun terkunci. Coba lagi dalam sekitar {remaining} menit.")
+            connection.execute("INSERT INTO audit_log(username,event_type,created_at) VALUES (?,?,?)",
+                               (user["username"], "login_blocked", _timestamp(now)))
+            return LoginResult(False, "Username atau password tidak sesuai.")
         if locked_until:
             connection.execute(
                 "UPDATE users SET failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?",
@@ -169,7 +170,8 @@ def authenticate(username: str, password: str, db_path: Optional[Path | str] = N
             message = "Username atau password tidak sesuai."
             if attempts >= MAX_FAILED_ATTEMPTS:
                 lock_time = _timestamp(now + timedelta(minutes=LOCKOUT_MINUTES))
-                message = f"Akun terkunci selama {LOCKOUT_MINUTES} menit setelah 5 percobaan gagal."
+                connection.execute("INSERT INTO audit_log(username,event_type,created_at) VALUES (?,?,?)",
+                                   (user["username"], "account_locked", _timestamp(now)))
             connection.execute(
                 "UPDATE users SET failed_attempts = ?, locked_until = ?, updated_at = ? WHERE id = ?",
                 (attempts, lock_time, _timestamp(now), user["id"]),
@@ -239,7 +241,19 @@ def require_admin() -> bool:
 
 
 def logout() -> None:
+    if st is not None and st.session_state.get("username"):
+        with _connect() as conn:
+            conn.execute("INSERT INTO audit_log(username,event_type,created_at) VALUES (?,?,?)",
+                         (st.session_state["username"], "logout", _timestamp(_now())))
     _clear_session()
+
+
+def read_audit():
+    if not is_admin():
+        raise PermissionError("Log hanya tersedia bagi administrator.")
+    with _connect() as db:
+        return [dict(r) for r in db.execute(
+            "SELECT created_at,username,event_type FROM audit_log ORDER BY id DESC LIMIT 100")]
 
 
 def change_password(username: str, current_password: str, new_password: str) -> LoginResult:

@@ -5,6 +5,7 @@ from functools import reduce
 from pyspark.ml.fpm import FPGrowth
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
+from pyspark.sql.window import Window
 
 # Nama harus sama dengan yang dipakai pipeline/sintetis.py
 JENIS_USAHA = [
@@ -20,7 +21,8 @@ def buat_keranjang(item: DataFrame, trx: DataFrame) -> DataFrame:
     valid = (
         trx.where((F.col("total") >= 0)
                   & (F.col("waktu_trx") <= F.current_timestamp()))
-        .select("id_trx", "jenis_usaha")
+        .select("id_trx", F.when(F.col("jenis_usaha") == "Konter pulsa dan aksesori",
+                                  "Konter pulsa dan aksesori HP").otherwise(F.col("jenis_usaha")).alias("jenis_usaha"))
         .dropDuplicates(["id_trx"])
     )
     return (
@@ -28,6 +30,21 @@ def buat_keranjang(item: DataFrame, trx: DataFrame) -> DataFrame:
         .join(valid, "id_trx")
         .groupBy("id_trx", "jenis_usaha")
         .agg(F.collect_set("produk").alias("items"))
+    )
+
+
+def produk_awal(item: DataFrame, keranjang: DataFrame) -> DataFrame:
+    """Hitung struk unik per produk dan rata-rata harga satuan sintetis."""
+    urutan = Window.partitionBy("jenis_usaha").orderBy(F.desc("frekuensi"), "produk")
+    return (
+        item.withColumn("produk", F.trim("produk"))
+        .where(F.col("produk") != "")
+        .join(keranjang.select("id_trx", "jenis_usaha"), "id_trx")
+        .groupBy("jenis_usaha", "produk")
+        .agg(F.countDistinct("id_trx").alias("frekuensi"),
+             F.avg(F.when(F.col("harga_satuan") >= 0, F.col("harga_satuan"))).alias("harga_rata_rata"))
+        .withColumn("peringkat", F.row_number().over(urutan))
+        .select("jenis_usaha", "produk", "peringkat", "frekuensi", "harga_rata_rata")
     )
 
 
@@ -72,6 +89,7 @@ def main():
     p.add_argument("--item", default="data/bronze/item_transaksi")
     p.add_argument("--transaksi", default="data/bronze/transaksi_pos")
     p.add_argument("--output", default="data/gold/gold_aturan_produk")
+    p.add_argument("--produk-awal", help="Folder keluaran Parquet frekuensi dan harga produk")
     p.add_argument("--duckdb", help="path gold.duckdb (opsional)")
     p.add_argument("--min-support", type=float, default=0.01)
     p.add_argument("--min-confidence", type=float, default=0.2)
@@ -80,8 +98,10 @@ def main():
     spark = (SparkSession.builder.appName("FPGrowthTitikRintis")
              .config("spark.sql.shuffle.partitions", "8").getOrCreate())
     spark.sparkContext.setLogLevel("WARN")
-    keranjang = buat_keranjang(spark.read.parquet(a.item),
-                               spark.read.parquet(a.transaksi))
+    item = spark.read.parquet(a.item)
+    keranjang = buat_keranjang(item, spark.read.parquet(a.transaksi))
+    if a.produk_awal:
+        produk_awal(item, keranjang).write.mode("errorifexists").parquet(a.produk_awal)
     aturan = cari_aturan(keranjang, a.min_support, a.min_confidence)
     aturan.write.mode("overwrite").parquet(a.output)
 
