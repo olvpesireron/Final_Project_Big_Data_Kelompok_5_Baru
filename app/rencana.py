@@ -153,10 +153,10 @@ def render_plans():
         plans = visible_plans()
         if not plans:
             st.info("Pilih kandidat di wizard lalu klik Simpan rencana usaha." if st.session_state.role == OWNER
-                    else "Belum ada rencana yang dibagikan kepada Anda.")
+                    else "Belum ada rencana untuk akun ini. Minta pengusaha membuka Rencana Usaha Saya lalu memilih Bagikan ke " + st.session_state.username + ".")
             return
         items = {p["id"]: p for p in plans}
-        pid = st.selectbox("Pilih rencana", list(items), format_func=lambda i: f"#{i} · {items[i]['judul']}")
+        pid = st.selectbox("Pilih rencana", list(items), format_func=lambda i: f"#{i} · {items[i]['judul']} · {items[i]['pemilik_nama']}")
         current = visible_plans(pid)
         if not current:
             st.warning("Akses rencana sudah berubah. Muat kembali halaman.")

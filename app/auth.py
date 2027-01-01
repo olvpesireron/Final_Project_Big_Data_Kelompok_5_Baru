@@ -380,7 +380,6 @@ def render_login_status() -> None:
         raise RuntimeError("Streamlit belum terpasang. Jalankan: pip install -r requirements.txt")
     if not is_logged_in(touch=False):
         return
-    st.sidebar.success(f"Masuk sebagai **{st.session_state.username}** · {st.session_state.role}")
     if st.sidebar.button("Logout", use_container_width=True):
         logout()
         st.rerun()

@@ -158,23 +158,34 @@ st.sidebar.markdown(
     "<div class='side-brand'><h2>✦ TitikRintis</h2><p>Mulai usaha dari titik yang tepat.</p></div>",
     unsafe_allow_html=True,
 )
+role = st.session_state.role
+st.sidebar.success(f"Masuk sebagai **{st.session_state.username}** · {role}")
+st.sidebar.caption("Progres 4 • Rencana usaha")
 st.sidebar.divider()
+inbox = role in ("Pendamping UMKM", "Lembaga Pembiayaan")
+plan_page = "Rencana Usaha Saya"
+def menu_label(page):
+    if inbox and page == plan_page:
+        return "Rencana yang Dibagikan"
+    return page
+
 selected_page = st.sidebar.radio(
     "Navigasi",
-    sorted(allowed_pages(st.session_state.role), key=lambda page: page != "Wizard Rekomendasi"),
-    format_func=lambda page: f"{NAV_ICONS[page]}  {page}",
-    label_visibility="collapsed",
+    sorted(allowed_pages(role), key=lambda page: page != (plan_page if inbox else "Beranda")),
+    format_func=lambda page: f"{NAV_ICONS[page]}  {menu_label(page)}",
     key=f"navigation_{st.session_state.role}",
 )
 st.sidebar.divider()
-st.sidebar.caption("Progres 4 • Rencana usaha")
 
 render_login_status()
 
 if not require_role(*PAGE_ROLES[selected_page]):
     st.stop()
 
-if selected_page == "Beranda":
+if selected_page == "Beranda" and inbox:
+    st.header("Rencana yang Dibagikan")
+    render_plans()
+elif selected_page == "Beranda":
     st.markdown(
         """
         <section class="hero-panel">
@@ -193,8 +204,11 @@ if selected_page == "Beranda":
         st.info("Buka Rencana Usaha Saya untuk menilai rencana yang diajukan kepada Anda.")
 else:
     st.markdown("<div class='section-label'>TitikRintis • Progres 4</div>", unsafe_allow_html=True)
-    st.header(selected_page)
-    st.write(PAGES[selected_page])
+    st.header(menu_label(selected_page))
+    if inbox and selected_page == plan_page:
+        st.write("Buka rencana dari pengusaha untuk memberi catatan." if role == "Pendamping UMKM" else "Tinjau rencana yang diajukan untuk pembiayaan.")
+    else:
+        st.write(PAGES[selected_page])
 
 if selected_page == "Wizard Rekomendasi":
     render_wizard()
