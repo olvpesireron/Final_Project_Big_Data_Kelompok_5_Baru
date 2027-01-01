@@ -56,6 +56,8 @@ class LoginResult:
     message: str
     username: Optional[str] = None
     role: Optional[str] = None
+    attempts_left: Optional[int] = None
+    locked_until: Optional[datetime] = None
 
 
 def _now() -> datetime:
@@ -151,7 +153,7 @@ def authenticate(username: str, password: str, db_path: Optional[Path | str] = N
         if locked_until and locked_until > now:
             connection.execute("INSERT INTO audit_log(username,event_type,created_at) VALUES (?,?,?)",
                                (user["username"], "login_blocked", _timestamp(now)))
-            return LoginResult(False, "Username atau password tidak sesuai.")
+            return LoginResult(False, "Akun terkunci sementara.", locked_until=locked_until)
         if locked_until:
             connection.execute(
                 "UPDATE users SET failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?",
@@ -180,7 +182,9 @@ def authenticate(username: str, password: str, db_path: Optional[Path | str] = N
                 "INSERT INTO audit_log (username, event_type, created_at) VALUES (?, ?, ?)",
                 (user["username"], "login_failed", _timestamp(now)),
             )
-            return LoginResult(False, message)
+            if lock_time:
+                return LoginResult(False, "Akun terkunci sementara.", locked_until=datetime.fromisoformat(lock_time))
+            return LoginResult(False, message, attempts_left=MAX_FAILED_ATTEMPTS - attempts)
 
         if PASSWORD_HASHER.check_needs_rehash(user["password_hash"]):
             connection.execute(
@@ -284,6 +288,26 @@ if st is not None:
             st.rerun(scope="app")
 
 
+def _remaining_seconds(deadline: datetime) -> int:
+    from math import ceil
+    return max(0, ceil((deadline - _now()).total_seconds()))
+
+
+if st is not None:
+    @st.fragment(run_every=1)
+    def _lock_countdown(deadline: datetime) -> None:
+        seconds = _remaining_seconds(deadline)
+        if not seconds:
+            st.session_state.pop("login_deadline", None)
+            st.session_state.login_unlocked = True
+            st.rerun()
+        minutes, seconds = divmod(seconds, 60)
+        st.error(
+            f"**Akun terkunci selama {LOCKOUT_MINUTES} menit** karena {MAX_FAILED_ATTEMPTS} kali gagal masuk.  "
+            f"\nSilakan coba lagi dalam **{minutes:02d}:{seconds:02d}**."
+        )
+
+
 def render_login_page() -> None:
     """Tampilkan halaman masuk penuh sebelum pengguna mengakses aplikasi."""
     if st is None:
@@ -353,16 +377,43 @@ def render_login_page() -> None:
                 username = st.text_input("Username", placeholder="Masukkan username")
                 password = st.text_input("Password", type="password", placeholder="Masukkan password")
                 submitted = st.form_submit_button("Masuk ke aplikasi", use_container_width=True)
+            deadline = st.session_state.get("login_deadline")
             if submitted:
                 result = authenticate(username, password)
                 if result.success:
+                    st.session_state.pop("login_deadline", None)
+                    st.session_state.pop("login_failures", None)
                     st.session_state.authenticated = True
                     st.session_state.username = result.username
                     st.session_state.role = result.role
                     st.session_state.last_activity = _now()
                     st.rerun()
+                if result.locked_until:
+                    deadline = result.locked_until
+                elif result.attempts_left is not None or result.message == "Username atau password tidak sesuai.":
+                    # Berikan umpan balik serupa untuk nama yang tidak dikenal.
+                    failures = st.session_state.setdefault("login_failures", {})
+                    key = username.strip().casefold()
+                    previous, until = failures.get(key, (0, None))
+                    if until and until <= _now():
+                        previous, until = 0, None
+                    left = result.attempts_left if result.attempts_left is not None else MAX_FAILED_ATTEMPTS - previous - 1
+                    if left <= 0:
+                        deadline = until or _now() + timedelta(minutes=LOCKOUT_MINUTES)
+                    else:
+                        deadline = None
+                        st.warning(
+                            f"{result.message} **Sisa kesempatan: {left} kali.**  "
+                            f"\nSetelah {MAX_FAILED_ATTEMPTS} kali gagal, akun akan terkunci selama {LOCKOUT_MINUTES} menit."
+                        )
+                    failures[key] = (MAX_FAILED_ATTEMPTS - left, deadline)
                 else:
                     st.error(result.message)
+                st.session_state.login_deadline = deadline
+            elif st.session_state.pop("login_unlocked", False):
+                st.success("Waktu tunggu selesai. Silakan masuk kembali.")
+            if deadline:
+                _lock_countdown(deadline)
             st.markdown(
                 "<p class='login-note'>🔒 Password dilindungi dengan Argon2id. Sesi berakhir otomatis setelah 30 menit tidak aktif.</p>",
                 unsafe_allow_html=True,
