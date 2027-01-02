@@ -12,9 +12,19 @@ except ModuleNotFoundError:
 BASE_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = BASE_DIR / "dist" / "gold_p3_keuangan.duckdb"
 LEGACY_DB_PATH = BASE_DIR / "dist" / "gold_silver.duckdb"
+PRODUCT_DB_PATH = BASE_DIR / "dist" / "gold_p4_produk.duckdb"
 
 
 def get_db_path():
+    # File resmi #68 menggunakan nama P3. Jangan biarkan katalog percobaan
+    # menutupi file kiriman terbaru yang memakai nama tersebut.
+    if DB_PATH == BASE_DIR / "dist" / "gold_p3_keuangan.duckdb" and PRODUCT_DB_PATH.is_file():
+        if not DB_PATH.is_file():
+            return PRODUCT_DB_PATH
+        if duckdb is not None:
+            with duckdb.connect(str(DB_PATH), read_only=True) as conn:
+                if ("gold_produk_awal",) not in conn.execute("SHOW TABLES").fetchall():
+                    return PRODUCT_DB_PATH
     if not DB_PATH.is_file():
         if DB_PATH.name == "gold_p3_keuangan.duckdb" and LEGACY_DB_PATH.is_file():
             return LEGACY_DB_PATH
@@ -80,7 +90,13 @@ def query_data(sql, params=None):
         tuple(params or [])
     )
 
-def get_h3_cells(wilayah=None):
+def get_h3_cells(wilayah=None, jenis=None):
+    if jenis:
+        return query_data("""
+            SELECT s.*, r.skor, r.jenis_usaha FROM gold_sel_h3 s
+            LEFT JOIN gold_rekomendasi r ON s.h3_8 = r.h3_8 AND r.jenis_usaha = ?
+            WHERE s.kabupaten = ? ORDER BY s.h3_8
+        """, [jenis, wilayah])
     sql = "SELECT * FROM gold_sel_h3"
     params = []
 
@@ -89,6 +105,50 @@ def get_h3_cells(wilayah=None):
         params.append(wilayah)
 
     return query_data(sql, params)
+
+
+def get_business_types(wilayah=None):
+    return query_data("""
+        SELECT DISTINCT jenis_usaha FROM gold_rekomendasi
+        WHERE jenis_usaha IS NOT NULL AND (? IS NULL OR kabupaten = ?)
+        ORDER BY jenis_usaha
+    """, [wilayah, wilayah])["jenis_usaha"].tolist()
+
+
+def get_products(jenis):
+    with get_connection() as conn:
+        tables = {name for name, in conn.execute("SHOW TABLES").fetchall()}
+    params = [jenis, jenis + " HP"]
+    products = rules = None
+    if "gold_produk_awal" in tables:
+        products = query_data("""
+            SELECT produk, harga_rata_rata AS harga, frekuensi
+            FROM gold_produk_awal WHERE jenis_usaha IN (?, ?)
+            ORDER BY peringkat, produk
+        """, params)
+    if (products is None or products.empty) and "gold_katalog_simulasi" in tables:
+        products = query_data("""
+            SELECT produk, harga FROM gold_katalog_simulasi
+            WHERE jenis_usaha IN (?, ?) ORDER BY produk
+        """, params)
+    if "gold_aturan_produk" in tables:
+        rules = query_data("""
+            SELECT antecedent, consequent, support, confidence, lift, n_keranjang
+            FROM gold_aturan_produk WHERE jenis_usaha IN (?, ?) AND lift > 1
+            ORDER BY lift DESC, confidence DESC, antecedent, consequent
+        """, params)
+    return products, rules
+
+
+def get_starter_products(jenis):
+    with get_connection() as conn:
+        tables = {r[0] for r in conn.execute("SHOW TABLES").fetchall()}
+    if "gold_produk_awal" not in tables:
+        return []
+    return query_data("""
+        SELECT produk FROM gold_produk_awal WHERE jenis_usaha IN (?, ?)
+        ORDER BY peringkat, produk LIMIT 5
+    """, [jenis, jenis + " HP"])["produk"].tolist()
 
 def get_wilayah():
     sql = """
@@ -100,13 +160,15 @@ def get_wilayah():
 
     return query_data(sql)["kabupaten"].tolist()
 
-def rekomendasi(modal, minat, wilayah):
-    sql = """
+def rekomendasi(modal, minat, wilayah, risk="Tinggi"):
+    condition = {"Rendah": " AND laba_pesimis > 0", "Sedang": " AND laba_realistis > 0", "Tinggi": ""}[risk]
+    sql = f"""
         SELECT *
         FROM gold_rekomendasi
         WHERE modal_awal <= ?
         AND LOWER(TRIM(kategori_minat)) = ?
         AND kabupaten = ?
+        {condition}
         ORDER BY skor DESC NULLS LAST,
                  CASE WHEN skor IS NULL THEN modal_awal END ASC,
                  h3_8 ASC,

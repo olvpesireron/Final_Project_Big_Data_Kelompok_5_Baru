@@ -33,7 +33,9 @@ def test_role_matrix_and_guard(monkeypatch):
     assert "Kalkulator Modal dan BEP" in auth.allowed_pages("Pendamping UMKM")
 
 
-def test_timeout_and_logout_clear_session(monkeypatch):
+def test_timeout_and_logout_clear_session(monkeypatch, tmp_path):
+    monkeypatch.setenv("TITIKRINTIS_AUTH_DB", str(tmp_path / "auth.db"))
+    auth.init_auth_db()
     now = datetime.now(timezone.utc)
     state = {"authenticated": True, "role": "Administrator", "last_activity": now - timedelta(minutes=29), "gold_search": "private"}
     monkeypatch.setattr(auth, "st", SimpleNamespace(session_state=state, warning=lambda _: None))

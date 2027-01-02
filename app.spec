@@ -8,7 +8,7 @@ ROOT = Path(SPECPATH).resolve()
 datas = [
     (str(ROOT / "app"), "app"),
     (str(ROOT / "pipeline" / "gold" / "keuangan.py"), "pipeline/gold"),
-    (str(ROOT / "dist" / "gold_p3_keuangan.duckdb"), "dist"),
+    (str(ROOT / "dist" / ("gold_p4_produk.duckdb" if (ROOT / "dist" / "gold_p4_produk.duckdb").is_file() else "gold_p3_keuangan.duckdb")), "dist"),
     (str(ROOT / ".streamlit" / "config.toml"), ".streamlit"),
 ]
 
@@ -20,6 +20,8 @@ hiddenimports = [
     "finance_ui",
     "kalkulator",
     "wizard",
+    "produk",
+    "rencana",
     "peta",
     "peta_offline",
     "pipeline.gold.keuangan",

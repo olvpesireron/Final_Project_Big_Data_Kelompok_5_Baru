@@ -20,7 +20,14 @@ def peta_offline(cells, batas_geojson=None, pesaing=None):
         st.warning("Data sel H3 belum tersedia.")
         return
 
-    cells["warna"] = [[50, 154, 181, 150] for _ in range(len(cells))]
+    if "warna_hex" in cells:
+        cells["warna"] = cells["warna_hex"].map(
+            lambda color: [int(color[i:i + 2], 16) for i in (1, 3, 5)] + [180]
+        )
+    else:
+        cells["warna"] = [[50, 154, 181, 150] for _ in range(len(cells))]
+        cells["label_skor"] = "Belum tersedia"
+        cells["jenis_usaha"] = "Semua usaha"
 
     layers = [
         pdk.Layer(
@@ -74,7 +81,7 @@ def peta_offline(cells, batas_geojson=None, pesaing=None):
         map_provider=None,
         map_style=None,
         tooltip={
-            "text": "Kecamatan: {kecamatan}\nKabupaten: {kabupaten}"
+            "text": "{jenis_usaha}\nKecamatan: {kecamatan}\nKabupaten: {kabupaten}\nSkor: {label_skor}"
         }
     )
 
@@ -83,4 +90,4 @@ def peta_offline(cells, batas_geojson=None, pesaing=None):
     st.pydeck_chart(deck, height=550)
 
     st.caption("© OpenStreetMap contributors")
-    st.caption("Warna sel menunjukkan cakupan wilayah, bukan skor peluang.")
+    st.caption("Klik sel untuk membaca lokasi dan skor peluang usaha.")

@@ -9,6 +9,9 @@ import streamlit as st
 from auth import ANALYSIS_ROLES, PAGE_ROLES, allowed_pages, is_logged_in, monitor_session, render_login_page, render_login_status, require_admin, require_role
 from data import get_application_status
 from wizard import render_wizard
+from produk import render_products
+from rencana import render_plans
+from auth import read_audit
 from kalkulator import render_kalkulator
 from peta import render_map_notice
 
@@ -133,9 +136,9 @@ PAGES = {
     "Beranda": "Mulai dari sini untuk memahami aplikasi.",
     "Wizard Rekomendasi": "Pilih wilayah, minat usaha, dan batas modal.",
     "Peta Peluang": "Peta akan menampilkan sel peluang, pesaing, dan batas wilayah.",
-    "Produk dan Harga": "Produk awal dan harga rekomendasi akan tampil di halaman ini.",
+    "Produk dan Harga": "Lihat harga acuan dan pola belanja untuk jenis usaha pilihanmu.",
     "Kalkulator Modal dan BEP": "Hitung modal, laba, BEP, dan lama balik modal.",
-    "Rencana Usaha Saya": "Simpan, bagikan, dan unduh rencana usaha dalam PDF.",
+    "Rencana Usaha Saya": "Kelola rencana pribadi dan rencana yang dibagikan kepada Anda.",
     "Pemantauan Wilayah": "Halaman data agregat untuk Analis Dinas.",
     "Pipeline dan Kualitas Data": "Tampilkan status data Gold dan kualitas pipeline.",
 }
@@ -155,23 +158,34 @@ st.sidebar.markdown(
     "<div class='side-brand'><h2>✦ TitikRintis</h2><p>Mulai usaha dari titik yang tepat.</p></div>",
     unsafe_allow_html=True,
 )
+role = st.session_state.role
+st.sidebar.success(f"Masuk sebagai **{st.session_state.username}** · {role}")
+st.sidebar.caption("Progres 4 • Rencana usaha")
 st.sidebar.divider()
+inbox = role in ("Pendamping UMKM", "Lembaga Pembiayaan")
+plan_page = "Rencana Usaha Saya"
+def menu_label(page):
+    if inbox and page == plan_page:
+        return "Rencana yang Dibagikan"
+    return page
+
 selected_page = st.sidebar.radio(
     "Navigasi",
-    allowed_pages(st.session_state.role),
-    format_func=lambda page: f"{NAV_ICONS[page]}  {page}",
-    label_visibility="collapsed",
+    sorted(allowed_pages(role), key=lambda page: page != (plan_page if inbox else "Beranda")),
+    format_func=lambda page: f"{NAV_ICONS[page]}  {menu_label(page)}",
     key=f"navigation_{st.session_state.role}",
 )
 st.sidebar.divider()
-st.sidebar.caption("Progres 3 • Integrasi Gold")
 
 render_login_status()
 
 if not require_role(*PAGE_ROLES[selected_page]):
     st.stop()
 
-if selected_page == "Beranda":
+if selected_page == "Beranda" and inbox:
+    st.header("Rencana yang Dibagikan")
+    render_plans()
+elif selected_page == "Beranda":
     st.markdown(
         """
         <section class="hero-panel">
@@ -187,14 +201,20 @@ if selected_page == "Beranda":
         if wilayah is not None:
             render_map_notice(wilayah)
     else:
-        st.info("Sebagai Lembaga Pembiayaan, Anda dapat membuka rencana yang dibagikan kepada Anda ketika fitur tersebut tersedia.")
+        st.info("Buka Rencana Usaha Saya untuk menilai rencana yang diajukan kepada Anda.")
 else:
-    st.markdown("<div class='section-label'>TitikRintis • Progres 3</div>", unsafe_allow_html=True)
-    st.header(selected_page)
-    st.write(PAGES[selected_page])
+    st.markdown("<div class='section-label'>TitikRintis • Progres 4</div>", unsafe_allow_html=True)
+    st.header(menu_label(selected_page))
+    if inbox and selected_page == plan_page:
+        st.write("Buka rencana dari pengusaha untuk memberi catatan." if role == "Pendamping UMKM" else "Tinjau rencana yang diajukan untuk pembiayaan.")
+    else:
+        st.write(PAGES[selected_page])
 
 if selected_page == "Wizard Rekomendasi":
     render_wizard()
+
+if selected_page == "Produk dan Harga":
+    render_products()
 
 if selected_page == "Peta Peluang":
     render_map_notice()
@@ -203,21 +223,14 @@ if selected_page == "Kalkulator Modal dan BEP":
     render_kalkulator(read_only=st.session_state.role == "Analis Dinas")
 
 if selected_page == "Rencana Usaha Saya":
-    role = st.session_state.role
-    messages = {
-        "Calon Pengusaha": "Anda hanya dapat mengakses rencana milik sendiri.",
-        "Pendamping UMKM": "Anda hanya dapat mengakses rencana yang dibagikan dan memberi catatan.",
-        "Lembaga Pembiayaan": "Anda hanya dapat mengakses rencana yang diajukan dan memberi status kelayakan.",
-    }
-    st.info(messages[role] + " Fitur penyimpanan dan berbagi rencana dijadwalkan pada progres berikutnya.")
+    render_plans()
 
 if selected_page == "Pipeline dan Kualitas Data":
     if require_admin():
-        metric_1, metric_2, metric_3 = st.columns(3)
-        metric_1.metric("Sumber data", "Gold", "Target P2")
-        metric_2.metric("Status pipeline", "Belum terhubung", "Progres 1")
-        metric_3.metric("Peta offline", "Direncanakan", "Progres 3")
         st.info(get_application_status())
+        st.subheader("Log audit")
+        st.caption("100 aktivitas terbaru · waktu UTC · tanpa isi rencana atau kata sandi")
+        st.dataframe(read_audit(), hide_index=True)
 
 st.divider()
 st.caption("© OpenStreetMap contributors • TitikRintis")
